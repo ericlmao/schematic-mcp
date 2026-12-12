@@ -1,11 +1,14 @@
 """Validated editing instructions. Region endpoints are inclusive XYZ."""
 
+from copy import copy
 from typing import Annotated, Literal
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
-from .schem import AIR, normalize
+from .blocks import air, air_above, properties, selection
+from .review import review
+from .schem import normalize
 
 Point = Annotated[list[StrictInt], Field(min_length=3, max_length=3)]
 State = Annotated[str, Field(min_length=1, max_length=1024)]
@@ -53,6 +56,10 @@ class Replace(Paint):
     exposed_only: bool = Field(
         default=False, description="Only the highest non-air block in each column"
     )
+    air_above: bool = Field(
+        default=False,
+        description="Only non-air blocks with air immediately above, including under roofs",
+    )
 
 
 class Family(Paint):
@@ -85,15 +92,6 @@ Operation = Annotated[Fill | Replace | Family | Overlay | Copy, Field(discrimina
 Batch = Annotated[list[Operation], Field(min_length=1, max_length=256)]
 
 
-def selection(palette, match):
-    patterns = {normalize(m) for m in match}
-    return np.array([s in patterns or s.partition("[")[0] in patterns for s in palette])
-
-
-def air(palette):
-    return np.array([s in AIR for s in palette])
-
-
 def surface(s):
     solid = ~air(s.palette)[s.blocks[::-1]]
     return np.where(solid.any(axis=0), s.size[1] - 1 - solid.argmax(axis=0), -1)
@@ -109,11 +107,6 @@ def geometry(shape, dims):
     if shape == "ellipsoid":
         distance = distance + ((2 * y + 1 - h) / h) ** 2
     return distance <= 1
-
-
-def properties(state):
-    name, _, props = state.partition("[")
-    return name, dict(pair.split("=") for pair in props[:-1].split(",") if pair)
 
 
 def state_with(name, props):
@@ -220,6 +213,8 @@ def paint(s, op, rng, protected):
         if isinstance(op, Replace) and op.exposed_only:
             y = np.arange(area[0].start, area[0].stop)[:, None, None]
             mask &= surface(s)[area[1:]] == y
+        if isinstance(op, Replace) and op.air_above:
+            mask &= air_above(s.blocks, air(s.palette), area)
     if op.probability < 1:
         mask &= rng.random(target.shape, dtype=np.float32) < op.probability
     if isinstance(op, (Family, Replace)):
@@ -242,7 +237,9 @@ def apply(s, operations, seed, protect, load, remove_block_entities=False):
     protected = np.zeros_like(s.blocks, dtype=bool)
     for region in protect:
         protected[region.slices(s.size)] = True
-    before = s.blocks.copy()
+    # Palette IDs are append-only, so the snapshot can share the palette.
+    before = copy(s)
+    before.blocks = s.blocks.copy()
     rng = np.random.default_rng(seed)
     changes = []
     for i, op in enumerate(operations, 1):
@@ -255,7 +252,7 @@ def apply(s, operations, seed, protect, load, remove_block_entities=False):
             raise ValueError(f"Operation {i}: {exc}") from exc
     removed = []
     for x, y, z in s.tiles:
-        old = s.palette[before[y, z, x]].partition("[")[0]
+        old = s.palette[before.blocks[y, z, x]].partition("[")[0]
         new = s.palette[s.blocks[y, z, x]].partition("[")[0]
         if old != new:
             if not remove_block_entities:
@@ -265,8 +262,10 @@ def apply(s, operations, seed, protect, load, remove_block_entities=False):
             removed.append((x, y, z))
     for pos in removed:
         del s.tiles[pos]
+    report = review(s, bounds(None, s.size), before=before, limit=3)
     return {
         "changes_per_operation": changes,
-        "changed_blocks": int(np.count_nonzero(before != s.blocks)),
+        "changed_blocks": report.pop("changed_blocks"),
+        "review": report,
         "removed_block_entities": len(removed),
     }

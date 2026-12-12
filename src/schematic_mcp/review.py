@@ -1,0 +1,164 @@
+"""Geometry and coverage warnings. All coordinates are local to the result."""
+
+import numpy as np
+
+from .blocks import air, air_above, profile, properties, selection
+
+
+def chunks(area):
+    """Bound temporary arrays even for flat or very tall builds."""
+    y, z, x = area
+    rows = 262144 // (x.stop - x.start)
+    layers = max(1, rows // (z.stop - z.start))
+    for start in range(y.start, y.stop, layers):
+        for row in range(z.start, z.stop, rows):
+            yield (
+                slice(start, min(y.stop, start + layers)),
+                slice(row, min(z.stop, row + rows)),
+                x,
+            )
+
+
+def translate(area, shift, size):
+    result = tuple(slice(a.start - d, a.stop - d) for a, d in zip(area, shift))
+    if any(a.start < 0 or a.stop > n for a, n in zip(result, size)):
+        raise ValueError(
+            "Choose a region in after coordinates that also fits before with after_shift"
+        )
+    return result
+
+
+def record(finding, mask, area, after, before, shift, limit):
+    count = int(np.count_nonzero(mask))
+    finding["count"] += count
+    remaining = limit - len(finding["examples"])
+    if count == 0 or remaining <= 0:
+        return
+    dy, dz, dx = shift
+    for flat in np.flatnonzero(mask)[:remaining]:
+        y, z, x = (a.start + int(i) for a, i in zip(area, np.unravel_index(flat, mask.shape)))
+        item = {"xyz": [x, y, z], "after": after.palette[after.blocks[y, z, x]]}
+        if before is not None:
+            item["before"] = before.palette[before.blocks[y - dy, z - dz, x - dx]]
+            if any(shift):
+                item["before_xyz"] = [x - dx, y - dy, z - dz]
+        finding["examples"].append(item)
+
+
+def singles(after, area, candidates, is_air, full):
+    """Check the whole file beyond a crop. Skip cells with unknown neighbors at file edges."""
+    isolated = np.zeros_like(candidates)
+    lone = np.zeros_like(candidates)
+    coords = np.nonzero(candidates)
+    y, z, x = (v + a.start for v, a in zip(coords, area))
+    height, depth, width = after.blocks.shape
+    interior = (y > 0) & (y < height - 1) & (z > 0) & (z < depth - 1) & (x > 0) & (x < width - 1)
+    y, z, x = y[interior], z[interior], x[interior]
+    alone = is_air[after.blocks[y + 1, z, x]]
+    for dz, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        alone &= is_air[after.blocks[y, z + dz, x + dx]]
+    floating = is_air[after.blocks[y - 1, z, x]]
+    local = tuple(v[interior] for v in coords)
+    isolated[local] = alone & floating
+    lone[local] = alone & ~floating & full[after.blocks[y, z, x]]
+    return isolated, lone
+
+
+def is_thin(state):
+    span = profile(state)
+    return span is not None and span[1] < 16 and not state.partition("[")[0].endswith("_slab")
+
+
+def step_profile(state):
+    name, props = properties(state)
+    if name.startswith("minecraft:"):
+        if name.endswith("_stairs"):
+            return (
+                "stairs",
+                props.get("facing", "north"),
+                props.get("half", "bottom"),
+                props.get("shape", "straight"),
+            )
+        if name.endswith("_slab") and props.get("type") != "double":
+            return ("slab", props.get("type", "bottom"))
+    return None
+
+
+def review(after, area, *, before=None, after_shift=None, unwanted_surface=None, limit=5):
+    """Use final states, ignoring palette order and transient intermediate operations."""
+    dx, dy, dz = after_shift or (0, 0, 0)
+    shift = dy, dz, dx
+    is_air = air(after.palette)
+    full = np.array([profile(state) == (0, 16) for state in after.palette])
+    keys = ["isolated", "lone_cubes"]
+    if before is not None:
+        if after_shift is None and (before.size != after.size or before.offset != after.offset):
+            raise ValueError(
+                "Dimensions or offsets differ. Verify landmarks and specify after_shift explicitly."
+            )
+        translate(area, shift, before.blocks.shape)
+        old_air = air(before.palette)
+        thin = np.array([is_thin(state) for state in before.palette])
+        lookup = np.array([before.index.get(state, -1) for state in after.palette], np.int32)
+        shapes = {None: 0}
+
+        def step_ids(palette):
+            return np.array(
+                [shapes.setdefault(step_profile(s), len(shapes)) for s in palette], np.int32
+            )
+
+        old_steps, new_steps = step_ids(before.palette), step_ids(after.palette)
+        keys.extend(["thin_to_full", "step_changes"])
+    elif after_shift is not None:
+        raise ValueError("after_shift requires before")
+    if unwanted_surface:
+        unwanted = selection(after.palette, unwanted_surface)
+        keys.append("unwanted_surface")
+    findings = {key: {"count": 0, "examples": []} for key in keys}
+    changed = 0
+    for part in chunks(area):
+        new = after.blocks[part]
+        if unwanted_surface:
+            mask = unwanted[new] & air_above(after.blocks, is_air, part)
+            record(findings["unwanted_surface"], mask, part, after, before, shift, limit)
+        candidates = ~is_air[new]
+        if before is not None:
+            old = before.blocks[translate(part, shift, before.blocks.shape)]
+            diff = new != old if before.palette is after.palette else lookup[new] != old
+            count = int(np.count_nonzero(diff))
+            if not count:
+                continue
+            changed += count
+            record(
+                findings["thin_to_full"], thin[old] & full[new], part, after, before, shift, limit
+            )
+            steps = old_steps[old]
+            record(
+                findings["step_changes"],
+                (steps != 0) & (steps != new_steps[new]),
+                part,
+                after,
+                before,
+                shift,
+                limit,
+            )
+            candidates &= old_air[old]
+        if candidates.any():
+            isolated, lone = singles(after, part, candidates, is_air, full)
+            record(findings["isolated"], isolated, part, after, before, shift, limit)
+            record(findings["lone_cubes"], lone, part, after, before, shift, limit)
+    if before is not None:
+        findings["changed_blocks"] = changed
+    return findings
+
+
+def check_clearances(after, keep_clear):
+    """Every requested box must contain only air, including any pre-existing obstacles."""
+    is_air = air(after.palette)
+    results = []
+    for region in keep_clear:
+        finding = {"count": 0, "examples": []}
+        for part in chunks(region.slices(after.size)):
+            record(finding, ~is_air[after.blocks[part]], part, after, None, (0, 0, 0), 1)
+        results.append({"region": region.model_dump(), **finding})
+    return results
