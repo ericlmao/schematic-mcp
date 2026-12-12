@@ -1,0 +1,24 @@
+# Reviewing a Minecraft build
+
+Use this workflow for new builds, reskins, restorations and procedural edits. The server shares a condensed version with both clients at initialization. Each check takes explicit inputs, so another session can repeat it.
+
+## Establish what belongs
+
+- Inspect dimensions, offset, version, palette and block entities. Locate the spawn point, entrances, main routes, stairs, workstations, signs and interactive blocks. Mark features the brief requires you to preserve.
+- Compare a reference at the same landmarks. Check a second landmark before trusting a translation. Raw offsets depend on the copy origin. Rotation, mirroring and scale need separate alignment.
+- Identify the visual hierarchy. Decide where the focal feature belongs, how players will see it on approach and which spaces should stay quiet. Follow existing rooflines, spacing, trim widths and repeated motifs.
+
+## Choose replacements by role and shape
+
+- Separate terrain, structure, trim, foliage and accents. A material may be unwanted on a path and essential to a nearby sign. Scope changes by region, state and purpose. Avoid global color bans.
+- Keep thin details thin. A carpet can become another carpet or a shallow layer. A solid tile belongs at floor level. Preserve stair facing, shape, half, slab type and connections when changing a material. Check that inherited properties exist for the target.
+- Use related materials in coherent patches. Place accents at corners, thresholds and repeated architectural features. Review probability-based scatter at player scale. A fixed seed makes scatter repeatable without making its placement meaningful.
+- Inspect both sky-exposed surfaces and ground under eaves, trees, bridges and awnings. `replace.air_above` reaches covered ground. Bound it vertically and horizontally to exclude indoor floors and caves. Check side faces and ground beneath plants separately.
+
+## Trial, inspect and verify
+
+1. Try a representative patch and a difficult edge case. Dry-run `apply_operations` without `output`. Review the coordinates and block states in each warning. A clean report cannot establish visual quality.
+2. Use `protect` for details that must stay unchanged. Use `keep_clear` for volumes that must finish entirely air. Choose boxes above the walking surface, following changes in elevation. Reserve headroom through entrances and beneath decorations. Check spawn markers and interactable blocks separately.
+3. Save to a fresh file. Reopen it with `validate_schematic`, then call `review_build` against the original. Apply the same review to files from custom scripts. Check whole-build changes and file flags, then repeat on sensitive areas with a scoped `unwanted_surface` list. Inspect examples from rare materials as well as common ones.
+4. Compare the same views before and after. Use an overview for composition, a top crop below the canopy for coverage, and one-block-deep side slices along and across paths for height. Inspect transitions, back sides, corners and route crossings. A detached light or post cap may be deliberate. Correct mistakes at the rule or region that introduced them, then repeat the checks.
+5. Report open questions and intentional exceptions. Where possible, test a paste in a safe world, walk the routes, try the doors and check signs, lighting and supports. State when verification was offline only.

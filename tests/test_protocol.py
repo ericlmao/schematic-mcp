@@ -144,6 +144,12 @@ def test_example_files(tmp_path):
             "diff_schematics", {"before": edit["input"], "after": edit["output"]}
         )
         assert json.loads(diff[0].text)["changed_blocks"] == 403
+        report = await server.call_tool(
+            "review_build", json.loads((examples / "review.json").read_text())
+        )
+        checks = json.loads(report[0].text)
+        assert checks["clearances"][0]["count"] == 0
+        assert checks["unwanted_surface"]["count"] == checks["thin_to_full"]["count"] == 0
 
     asyncio.run(workflow())
 

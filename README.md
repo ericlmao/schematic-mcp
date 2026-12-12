@@ -6,7 +6,7 @@ Edit Minecraft Java builds from Codex or Claude Code. The client decides what to
 
 Place a gzip-compressed Sponge v2 or v3 `.schem` in the configured directory. Start a fresh client session in a trusted project. Try this prompt.
 
-> Use the schematic MCP to inspect and render spawn.schem. Find the chests and signs. Dry-run changing oak to spruce and freezing exposed water sources. Keep the original and all block entities. Save a new spawn-winter.schem, validate it, diff it and show the isometric preview.
+> Use the schematic MCP to inspect and render spawn.schem. Find the chests and signs. Dry-run changing oak to spruce and freezing exposed water sources. Keep the original and all block entities. Save a new spawn-winter.schem, validate it and run review_build against the original. Show an overview and a close side slice of the entrance.
 
 The result appears in the same directory. To try without a build, pass [courtyard.json](examples/courtyard.json) as the arguments to `create_schematic`, then [winter.json](examples/winter.json) to `apply_operations`. The two demo files target Java 1.20.1. The diff should show 403 changed blocks. If these files already exist, inspect them directly or choose new names in both examples.
 
@@ -14,7 +14,7 @@ To paste a result, copy it to your WorldEdit or FAWE schematics directory. For e
 
 ## Install on another machine
 
-Run from the repository root with [uv](https://docs.astral.sh/uv/) and Python 3.12 or newer. On the shared build host, prefix dependency installs and test commands with `rtk proxy t3-build`.
+Run from the repository root with [uv](https://docs.astral.sh/uv/) and Python 3.12 or newer. On the shared build host, prefix builds, dependency installs and test commands with `ai-brief`.
 
 ```sh
 uv sync --locked --no-dev
@@ -56,6 +56,7 @@ All file arguments are plain filenames directly inside `--root`. Coordinates are
 | `apply_operations` | Runs an ordered batch against `input`. Omit `output` for a dry run, or give a new filename to save. |
 | `create_schematic` | Creates an air-filled Sponge v3 build from `size`, numeric `data_version` and optional `offset` and `operations`. |
 | `validate_schematic` | Checks compression, NBT framing, dimensions, palette references, block data lengths and block entity positions. Invalid input returns a tool error. |
+| `review_build` | Checks a saved build for stray blocks, unwanted surface materials and blocked clearances. Add a baseline to review changes in shape and file properties. |
 | `diff_schematics` | Compares block states at identical local coordinates in two equal-sized files. Also flags raw offset and data version changes. Entity, metadata and biome contents are outside the diff. |
 
 Use `start` and `limit` to page long results. For repeated edits, use the previous output as input. Writes require a new name and a filesystem supporting hard links. The server publishes complete files atomically, including when two callers choose the same name. There is no overwrite or delete tool. Symlinks, paths and hidden files are rejected.
@@ -65,17 +66,31 @@ Use `start` and `limit` to page long results. For repeated edits, use the previo
 Each batch contains 1–256 operations. Use `protect` on `apply_operations` to exclude a list of destination regions from every operation. `changed_blocks` counts net differences. Intermediate edits are included in `changes_per_operation`.
 
 - **fill** paints `block` in a region. Options include a `match` filter and `shape` of `box`, `walls`, `shell`, `ellipsoid` or vertical `cylinder`. Use air to carve.
-- **replace** changes a list of matching states to `block`. Set `exposed_only` for the highest non-air block in each column. Set `preserve_states` only for compatible blocks. Explicit target properties win.
+- **replace** changes a list of matching states to `block`. Set `exposed_only` for the highest non-air block in each column. Set `air_above` for any non-air block with air immediately above, even under roofs. Both options together require both conditions. The file ceiling counts as open and crop edges use the actual neighbors. Set `preserve_states` only for compatible blocks. Explicit target properties win.
 - **replace_family** swaps Minecraft material prefixes such as `oak` to `spruce`, including stripped variants, keeping properties. This is a name substitution. Check that every resulting type exists for your version.
 - **overlay** places `block` one cell above the highest non-air block where the support matches `match`. The destination must fit the region and the original build height. Choose valid support blocks explicitly.
 - **copy** snapshots a source `region` and pastes at the new minimum corner `destination`. It can read a separate `source_file` of the same DataVersion. It skips air by default. Optional `mirror` along X or Z precedes clockwise `rotate` by 0, 90, 180 or 270 degrees. Common facing, axis, connection, rotation, stair, door and rail properties transform with the blocks. Test unusual or modded states. Copies exclude entities and biomes, and reject sources containing block entities.
 
 A bare match like `["oak_log"]` includes all axes. A state like `["oak_log[axis=x]"]` matches the full property set. The default namespace is `minecraft`. Paint operations accept a per-block `probability` between 0 and 1. Batch `seed` defaults to 0 for reproducibility.
 
+### Build review
+
+Follow the [build review workflow](docs/knowledge/README.md) for material choices, protected areas and matching views. Calls to `apply_operations` and `create_schematic` return a `review` of the final changes with counts and example coordinates. Dry runs include `failed_checks`. By default, warnings are advisory.
+
+- `thin_to_full` flags recognized thin details such as carpets, pressure plates, rails and shallow snow replaced by common full blocks.
+- `step_changes` flags changes in stair geometry or slab half, including removal or replacement by a full block. Compatible material swaps with the same shape pass.
+- `isolated` flags a non-air block with six air neighbors. `lone_cubes` flags a recognized full block with air on all four sides and above, with a non-air block below. Both skip unknown neighbors at file edges. With a baseline, both consider only placements into air. Intentional finials and lamps can appear here.
+
+Use `"reject": ["thin_to_full", "step_changes"]` to prevent saving on selected warnings. To require empty space, pass `"keep_clear": [{"low":[8,1,0],"high":[10,3,3]}]`. Each of up to 32 boxes must contain only air in the final build, including pre-existing contents. A dry run reports failures. A write fails before publishing. Omit these options for intentional changes.
+
+Pass [review.json](examples/review.json) to `review_build` after creating the examples. `after` is required. Omit `before` to check existing singles, clearance and surface coverage in one file. `unwanted_surface` matches materials with air immediately above, including unchanged blocks under cover. Scope the list to the area being reviewed. The server checks `keep_clear` boxes and file-level flags independently of `region`. Block entity data is compared at original local coordinates across both files. Ordinary entities are compared by count only.
+
+Use result-file coordinates for regions, clearance boxes and `xyz`. If sizes or offsets differ, explicitly supply `after_shift`, the XYZ position of a landmark in the result minus its position in the original. For example, a landmark at `[7,2,8]` in the original and `[9,3,4]` in the result needs `[2,1,-4]`. The entire review region must fit both files. No alignment is inferred. Shifted examples also show `before_xyz`.
+
 ## Limits
 
 - Edits retain the input format, dimensions, raw offset, metadata, biomes and entities. Changing the type beneath a block entity fails unless `remove_block_entities` explicitly permits discarding that block entity. Newly placed containers have no inventory data. Changes do not move existing mobs.
-- The editor checks block state syntax. It has no game registry, version conversion, support checks, neighbor updates or physics simulation. Check questionable palettes and placements in-game. Previews approximate colors and display blocks as opaque cubes.
+- The editor checks block state syntax. It has no game registry, version conversion, support checks, neighbor updates or physics simulation. Check questionable palettes and placements in-game. Previews use approximate colors. Close side views show simplified vertical profiles for carpets, snow layers, slabs and other thin details. Isometric views and unknown shapes use opaque cubes. Reviews use common vanilla block names and simple neighbor tests. They cannot prove pathfinding, stability or visual quality.
 - Only paletted Sponge v2/v3 files are supported. Legacy MCEdit, Litematica, Bedrock and Blockbench models require separate conversion. Limits include 83,886,080 cells, 65,536 palette indices, 128 MiB uncompressed NBT and a bounded isometric projection. Crop a preview if necessary.
 - Use a dedicated local directory with trusted builds. The server edits files only. It does not connect to a running world or push files to your Minecraft server.
 

@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "schematic-mcp"
-version = "0.1.0"
+version = "0.2.0"
 description = "Stateless Minecraft Java schematic editing and rendering over MCP"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -20,4 +20,4 @@ dev = ["pytest>=8", "nbtlib>=2.0.4", "ruff>=0.14"]
 line-length = 100
 
 [tool.uv.build-backend]
-source-include = ["uv.lock", "examples/*.json", "tests/*.py"]
+source-include = ["uv.lock", "examples/*.json", "tests/*.py", "docs/knowledge/*.md"]

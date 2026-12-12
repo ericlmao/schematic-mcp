@@ -1,0 +1,10 @@
+{
+  "before": "demo-courtyard.schem",
+  "after": "demo-winter.schem",
+  "region": {"low": [0, 0, 0], "high": [18, 3, 18]},
+  "unwanted_surface": ["grass_block", "water[level=0]"],
+  "keep_clear": [
+    {"low": [8, 1, 0], "high": [10, 3, 3]}
+  ],
+  "limit": 3
+}
