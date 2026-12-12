@@ -32,7 +32,9 @@ async def call(session, name, **args):
 def test_restart(tmp_path):
     async def workflow():
         async with client(tmp_path) as session:
-            assert len((await session.list_tools()).tools) == 8
+            tools = {tool.name: tool for tool in (await session.list_tools()).tools}
+            assert tools["review_build"].annotations.readOnlyHint
+            assert "keep_clear" in tools["apply_operations"].inputSchema["properties"]
             await call(
                 session,
                 "create_schematic",
@@ -142,5 +144,70 @@ def test_example_files(tmp_path):
             "diff_schematics", {"before": edit["input"], "after": edit["output"]}
         )
         assert json.loads(diff[0].text)["changed_blocks"] == 403
+
+    asyncio.run(workflow())
+
+
+def test_review_and_save_guards(tmp_path):
+    point = {"low": [2, 1, 2], "high": [2, 1, 2]}
+    path = {"low": [1, 1, 1], "high": [3, 2, 3]}
+    create = {
+        "size": [5, 4, 5],
+        "data_version": 3465,
+        "output": "base.schem",
+        "operations": [
+            {"type": "fill", "block": "stone", "region": {"low": [0, 0, 0], "high": [4, 0, 4]}},
+            {"type": "fill", "block": "red_carpet", "region": point},
+        ],
+    }
+    edits = {
+        "input": "base.schem",
+        "operations": [
+            {"type": "replace", "match": ["red_carpet"], "block": "red_wool", "air_above": True}
+        ],
+    }
+
+    async def workflow():
+        async with client(tmp_path) as session:
+            assert (
+                await session.call_tool("create_schematic", dict(**create, keep_clear=[path]))
+            ).isError
+            assert not (tmp_path / "base.schem").exists()
+            await call(session, "create_schematic", **create)
+            dry = await call(
+                session, "apply_operations", **edits, reject=["thin_to_full"], keep_clear=[path]
+            )
+            assert len(dry["failed_checks"]) == 2
+            assert dry["review"]["thin_to_full"]["examples"][0]["xyz"] == [2, 1, 2]
+            for args in ({"reject": ["thin_to_full"]}, {"keep_clear": [path]}):
+                blocked = await session.call_tool(
+                    "apply_operations", dict(**edits, **args, output="bad.schem")
+                )
+                assert blocked.isError and "[2, 1, 2]" in blocked.content[0].text
+                assert not (tmp_path / "bad.schem").exists()
+            saved = await call(session, "apply_operations", **edits, output="intentional.schem")
+            assert saved["review"]["thin_to_full"]["count"] == 1
+            report = await call(
+                session,
+                "review_build",
+                before="base.schem",
+                after="intentional.schem",
+                unwanted_surface=["red_wool"],
+                keep_clear=[path],
+            )
+            assert report["thin_to_full"] == saved["review"]["thin_to_full"]
+            assert report["unwanted_surface"]["count"] == report["clearances"][0]["count"] == 1
+            assert not any(report["file_changes"].values())
+            edits["operations"].append({"type": "fill", "block": "air", "region": point})
+            final = await call(
+                session,
+                "apply_operations",
+                **edits,
+                reject=["thin_to_full"],
+                keep_clear=[path],
+                output="clear.schem",
+            )
+            assert final["failed_checks"] == []
+            assert final["review"]["thin_to_full"]["count"] == 0
 
     asyncio.run(workflow())
