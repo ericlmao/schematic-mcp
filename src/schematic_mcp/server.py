@@ -222,7 +222,7 @@ def make_server(root, port=8765):
         region: Region | None = None,
         resolution: Annotated[int, Field(ge=128, le=1280)] = 768,
     ) -> Image:
-        """Return an inline PNG preview with approximate material colors and full cubes. Crop with region or set one dimension to a single layer for a slice."""
+        """Return an approximate PNG. Close north/south/east/west views show carpet, snow and slab heights. Other shapes and isometric views use full cubes. Crop paths and entrances to one-block-deep side slices."""
         s = files.load(input)
         return Image(data=render(s, bounds(region, s.size), view, resolution), format="png")
 

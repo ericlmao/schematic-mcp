@@ -116,3 +116,33 @@ def test_workspace(tmp_path):
     with pytest.raises(ValueError):
         w.load("s.schem")
     assert w.load("a.schem").size == s.size
+
+
+def test_side_view_detail_heights_and_floor():
+    s = Schematic.empty((6, 1, 1), 3465, (0, 0, 0))
+    states = [
+        "red_carpet",
+        "snow[layers=1]",
+        "snow[layers=5]",
+        "oak_slab[type=bottom]",
+        "oak_slab[type=top]",
+        "stone",
+    ]
+    s.blocks[0, 0] = [s.id_for(state) for state in states]
+    # Exact 32 pixels per block, 8 pixels of frame on each side.
+    image = Image.open(io.BytesIO(render(s, np.s_[:, :, :], "south", 208)))
+    assert image.size == (208, 48)
+    pixels = np.asarray(image)[8:-8, 8:-8]
+    filled = np.any(pixels != (27, 35, 45), axis=2)[:, 16::32]
+    assert filled.sum(axis=0).tolist() == [2, 4, 20, 16, 16, 32]
+    assert filled[-1, 3] and filled[0, 4] and not filled[0, 3] and not filled[-1, 4]
+
+
+def test_side_view_shows_behind_carpet():
+    s = Schematic.empty((1, 1, 2), 3465, (0, 0, 0))
+    s.blocks[0, 0, 0] = s.id_for("blue_concrete")
+    s.blocks[0, 1, 0] = s.id_for("red_carpet")
+    image = Image.open(io.BytesIO(render(s, np.s_[:, :, :], "south", 128)))
+    upper = image.getpixel((55, 10))
+    lower = image.getpixel((55, 118))
+    assert upper[2] > upper[0] and lower[0] > lower[2]

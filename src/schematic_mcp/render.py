@@ -1,13 +1,14 @@
-"""Headless schematic previews. Flat material colors, one cube per block."""
+"""Headless schematic previews. Flat material colors, one cube per block except for simple side profiles."""
 
 import hashlib
 import io
+from itertools import pairwise
 from typing import Literal
 
 import numpy as np
 from PIL import Image, ImageColor
 
-from .edits import air
+from .blocks import air, profile
 
 View = Literal["top", "north", "south", "east", "west", "isometric"]
 COLORS = {
@@ -84,7 +85,28 @@ def color(state):
     return [80 + b // 2 for b in hashlib.sha256(name.encode()).digest()[:3]]
 
 
-def orthographic(blocks, is_air, view, resolution):
+def elevation(rays, palette, is_air, samples):
+    """Trace one depth plane per distinct band of visible block profiles."""
+    spans = np.array([profile(state) or (0, 16) for state in palette])
+    low, high = np.rint(spans * samples / 16).astype(int).T
+    # A carpet still gets one pixel at modest zoom. Adjacent layers share work.
+    high = np.maximum(high, low + 1)
+    edges = np.unique(np.concatenate((low, high, [0, samples])))
+    rows, cols = rays.shape[1:]
+    ids = np.empty((rows, samples, cols), np.int32)
+    depth = np.empty_like(ids)
+    for bottom, top in pairwise(edges):
+        visible = (~is_air & (low <= bottom) & (high >= top))[rays]
+        first = visible.argmax(axis=0)
+        nearest = np.take_along_axis(rays, first[None], axis=0)[0].astype(np.int32)
+        nearest[~visible.any(axis=0)] = -1
+        band = slice(samples - top, samples - bottom)
+        ids[:, band, :] = nearest[:, None, :]
+        depth[:, band, :] = first[:, None, :]
+    return ids.reshape(-1, cols), depth.reshape(-1, cols)
+
+
+def orthographic(blocks, palette, view, resolution):
     # First dimension points away from the camera. North is up on a map.
     rays = {
         "top": blocks[::-1],
@@ -103,16 +125,20 @@ def orthographic(blocks, is_air, view, resolution):
             return ((np.arange(count) + 0.5) * n / count).astype(int)
 
         rays = rays[:, centers(rows)[:, None], centers(cols)]
-    solid = ~is_air[rays]
-    depth = solid.argmax(axis=0)
-    ids = np.take_along_axis(rays, depth[None], axis=0)[0].astype(np.int32)
-    ids[~solid.any(axis=0)] = -1
+    samples = 1 if view == "top" else max(1, min(16, int(scale)))
+    if samples > 1:
+        ids, depth = elevation(rays, palette, air(palette), samples)
+    else:
+        solid = ~air(palette)[rays]
+        depth = solid.argmax(axis=0)
+        ids = np.take_along_axis(rays, depth[None], axis=0)[0].astype(np.int32)
+        ids[~solid.any(axis=0)] = -1
     # Relief shading on the top and left edges of changes in depth.
     light = np.ones(ids.shape, np.float32)
     for axis in (0, 1):
         step = np.diff(depth, axis=axis, prepend=depth.take([0], axis=axis))
         light -= np.sign(step) * 0.09
-    return ids, light
+    return ids, light, samples
 
 
 def isometric(blocks, is_air, resolution):
@@ -160,19 +186,19 @@ def isometric(blocks, is_air, resolution):
 
 def render(s, area, view, resolution):
     blocks = s.blocks[area]
-    is_air = air(s.palette)
     if view == "isometric":
-        ids, light = isometric(blocks, is_air, resolution)
+        ids, light = isometric(blocks, air(s.palette), resolution)
     else:
-        ids, light = orthographic(blocks, is_air, view, resolution)
+        ids, light, samples = orthographic(blocks, s.palette, view, resolution)
     colors = np.array([color(state) for state in s.palette], np.uint8)
     rgb = (colors[ids] * light[:, :, None]).clip(0, 255).astype(np.uint8)
     rgb[ids < 0] = (27, 35, 45)
     image = Image.fromarray(rgb)
     if view != "isometric":
-        scale = (resolution - 16) / max(image.size)
+        grid_size = image.width, image.height // samples
+        scale = (resolution - 16) / max(grid_size)
         image = image.resize(
-            tuple(max(1, round(n * scale)) for n in image.size), Image.Resampling.NEAREST
+            tuple(max(1, round(n * scale)) for n in grid_size), Image.Resampling.NEAREST
         )
     canvas = Image.new("RGB", (image.width + 16, image.height + 16), (27, 35, 45))
     canvas.paste(image, (8, 8))
