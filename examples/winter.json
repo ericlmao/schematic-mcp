@@ -1,0 +1,11 @@
+{
+  "input": "demo-courtyard.schem",
+  "output": "demo-winter.schem",
+  "seed": 42,
+  "operations": [
+    {"type": "replace_family", "source": "oak", "target": "spruce"},
+    {"type": "replace", "match": ["water[level=0]"], "block": "ice", "exposed_only": true},
+    {"type": "replace", "match": ["grass_block"], "block": "snow_block", "exposed_only": true},
+    {"type": "overlay", "match": ["spruce_planks", "stone_bricks"], "block": "snow[layers=2]", "probability": 0.75, "region": {"low": [0, 2, 0], "high": [18, 9, 18]}}
+  ]
+}

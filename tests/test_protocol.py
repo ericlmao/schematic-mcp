@@ -1,0 +1,146 @@
+"""Protocol checks without model credentials, Minecraft, or a network service."""
+
+import asyncio
+import base64
+import json
+import sys
+from contextlib import asynccontextmanager
+
+import httpx
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+
+from schematic_mcp.server import make_server
+
+
+@asynccontextmanager
+async def client(root):
+    params = StdioServerParameters(
+        command=sys.executable, args=["-m", "schematic_mcp.server", "--root", str(root)]
+    )
+    async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
+        await session.initialize()
+        yield session
+
+
+async def call(session, name, **args):
+    result = await session.call_tool(name, args)
+    assert not result.isError, result.content
+    return json.loads(result.content[0].text)
+
+
+def test_restart(tmp_path):
+    async def workflow():
+        async with client(tmp_path) as session:
+            assert len((await session.list_tools()).tools) == 8
+            await call(
+                session,
+                "create_schematic",
+                output="in.schem",
+                size=[8, 5, 6],
+                data_version=3465,
+                operations=[
+                    {
+                        "type": "fill",
+                        "block": "oak_planks",
+                        "region": {"low": [0, 0, 0], "high": [7, 0, 5]},
+                    }
+                ],
+            )
+            args = {
+                "input": "in.schem",
+                "operations": [
+                    {"type": "replace_family", "source": "oak", "target": "spruce"},
+                    {"type": "overlay", "match": ["spruce_planks"], "block": "snow"},
+                ],
+            }
+            assert (await call(session, "apply_operations", **args))["changed_blocks"] == 96
+            assert (await call(session, "list_schematics"))["files"] == ["in.schem"]
+            assert (
+                await session.call_tool("apply_operations", dict(**args, output="in.schem"))
+            ).isError
+            assert (
+                await session.call_tool(
+                    "apply_operations",
+                    {
+                        "input": "in.schem",
+                        "output": "failed.schem",
+                        "operations": args["operations"] + [{"type": "fill", "block": "bad name"}],
+                    },
+                )
+            ).isError
+            await call(session, "apply_operations", output="out.schem", **args)
+        async with client(tmp_path) as session:
+            assert (await call(session, "list_schematics"))["files"] == ["in.schem", "out.schem"]
+            assert (await call(session, "inspect_schematic", input="in.schem"))["counts"][
+                "minecraft:oak_planks"
+            ] == 48
+            assert (await call(session, "validate_schematic", input="out.schem"))["valid"]
+            assert (await call(session, "diff_schematics", before="in.schem", after="out.schem"))[
+                "changed_blocks"
+            ] == 96
+            found = await call(
+                session,
+                "query_blocks",
+                input="out.schem",
+                match=["snow"],
+                region={"low": [2, 0, 3], "high": [4, 2, 4]},
+            )
+            assert found["total"] == 6 and found["blocks"][0]["xyz"] == [2, 1, 3]
+            result = await session.call_tool(
+                "render_schematic", {"input": "out.schem", "view": "top"}
+            )
+            assert base64.b64decode(result.content[0].data).startswith(b"\x89PNG")
+
+    asyncio.run(workflow())
+
+
+def test_stateless_http(tmp_path):
+    app = make_server(tmp_path).streamable_http_app()
+    headers = {
+        "accept": "application/json, text/event-stream",
+        "mcp-protocol-version": "2025-06-18",
+    }
+
+    async def workflow():
+        async with (
+            app.router.lifespan_context(app),
+            httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:8765"
+            ) as http,
+        ):
+            await check(http)
+
+    async def check(http):
+        for method, params in [
+            ("tools/list", {}),
+            ("tools/call", {"name": "list_schematics", "arguments": {}}),
+        ]:
+            response = await http.post(
+                "/mcp",
+                headers=headers,
+                json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params},
+            )
+            assert response.status_code == 200 and "mcp-session-id" not in response.headers
+            assert "result" in response.json() and not response.json()["result"].get("isError")
+
+    asyncio.run(workflow())
+
+
+def test_example_files(tmp_path):
+    from pathlib import Path
+
+    examples = Path(__file__).resolve().parents[1] / "examples"
+    create = json.loads((examples / "courtyard.json").read_text())
+    edit = json.loads((examples / "winter.json").read_text())
+
+    async def workflow():
+        server = make_server(tmp_path)
+        await server.call_tool("create_schematic", create)
+        await server.call_tool("apply_operations", edit)
+        diff = await server.call_tool(
+            "diff_schematics", {"before": edit["input"], "after": edit["output"]}
+        )
+        assert json.loads(diff[0].text)["changed_blocks"] == 403
+
+    asyncio.run(workflow())

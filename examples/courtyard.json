@@ -1,0 +1,34 @@
+{
+  "output": "demo-courtyard.schem",
+  "size": [
+    19,
+    10,
+    19
+  ],
+  "data_version": 3465,
+  "offset": [
+    -9,
+    -1,
+    -9
+  ],
+  "operations": [
+    {"type": "fill", "block": "stone_bricks", "region": {"low": [0, 0, 0], "high": [18, 0, 18]}},
+    {"type": "fill", "block": "grass_block[snowy=false]", "region": {"low": [1, 0, 1], "high": [17, 0, 17]}},
+    {"type": "fill", "block": "stone_bricks", "region": {"low": [8, 0, 0], "high": [10, 0, 18]}},
+    {"type": "fill", "block": "stone_bricks", "region": {"low": [0, 0, 8], "high": [18, 0, 10]}},
+    {"type": "fill", "block": "oak_planks", "region": {"low": [4, 1, 4], "high": [14, 1, 14]}, "shape": "cylinder"},
+    {"type": "fill", "block": "stone_bricks", "region": {"low": [5, 2, 5], "high": [13, 2, 13]}, "shape": "cylinder"},
+    {"type": "fill", "block": "water[level=0]", "region": {"low": [6, 2, 6], "high": [12, 2, 12]}, "shape": "cylinder"},
+    {"type": "fill", "block": "chiseled_stone_bricks", "region": {"low": [8, 2, 8], "high": [10, 2, 10]}},
+    {"type": "fill", "block": "stone_bricks", "region": {"low": [9, 3, 9], "high": [9, 4, 9]}},
+    {"type": "fill", "block": "sea_lantern", "region": {"low": [9, 5, 9], "high": [9, 5, 9]}},
+    {"type": "fill", "block": "oak_planks", "region": {"low": [1, 1, 1], "high": [3, 1, 3]}},
+    {"type": "fill", "block": "oak_log[axis=y]", "region": {"low": [2, 2, 2], "high": [2, 6, 2]}},
+    {"type": "fill", "block": "sea_lantern", "region": {"low": [1, 5, 1], "high": [3, 5, 3]}},
+    {"type": "fill", "block": "oak_planks", "region": {"low": [1, 6, 1], "high": [3, 6, 3]}},
+    {"type": "fill", "block": "stone_bricks", "region": {"low": [2, 7, 2], "high": [2, 7, 2]}},
+    {"type": "copy", "region": {"low": [1, 1, 1], "high": [3, 7, 3]}, "destination": [15, 1, 1]},
+    {"type": "copy", "region": {"low": [1, 1, 1], "high": [3, 7, 3]}, "destination": [1, 1, 15]},
+    {"type": "copy", "region": {"low": [1, 1, 1], "high": [3, 7, 3]}, "destination": [15, 1, 15]}
+  ]
+}
