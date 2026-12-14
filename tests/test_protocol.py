@@ -140,6 +140,10 @@ def test_example_files(tmp_path):
         server = make_server(tmp_path)
         await server.call_tool("create_schematic", create)
         await server.call_tool("apply_operations", edit)
+        inspection = await server.call_tool(
+            "review_build", json.loads((examples / "inspection.json").read_text())
+        )
+        assert all(q["passed"] for q in json.loads(inspection[0].text)["requirements"])
         diff = await server.call_tool(
             "diff_schematics", {"before": edit["input"], "after": edit["output"]}
         )

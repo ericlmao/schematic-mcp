@@ -81,16 +81,19 @@ class Overlay(Paint):
     block: State
 
 
-class Copy(Model):
+class Placement(Model):
+    rotate: Literal[0, 90, 180, 270] = Field(default=0, description="Clockwise viewed from above")
+    mirror: Literal["x", "z"] | None = Field(
+        default=None, description="Reflect along axis before rotating"
+    )
+
+
+class Copy(Placement):
     type: Literal["copy"]
     region: Region = Field(description="Source area, snapshotted before the copy")
     destination: Point = Field(description="Lowest XYZ of destination after rotation")
     source_file: str | None = Field(default=None, description="Default: current build")
     skip_air: bool = True
-    rotate: Literal[0, 90, 180, 270] = Field(default=0, description="Clockwise viewed from above")
-    mirror: Literal["x", "z"] | None = Field(
-        default=None, description="Reflect along axis before rotating"
-    )
 
 
 Operation = Annotated[Fill | Replace | Family | Overlay | Copy, Field(discriminator="type")]
@@ -167,6 +170,18 @@ def transform(state, op):
     return state_with(name, result)
 
 
+def placed(blocks, op, size):
+    """Return the same oriented view and destination slices for edits and comparisons."""
+    voxels = blocks
+    if op.mirror:
+        voxels = np.flip(voxels, axis=2 if op.mirror == "x" else 1)
+    voxels = np.rot90(voxels, -op.rotate // 90, axes=(1, 2))
+    h, d, w = voxels.shape
+    high = [v + n - 1 for v, n in zip(op.destination, (w, h, d))]
+    dest = Region(low=op.destination, high=high).slices(size)
+    return voxels, dest
+
+
 def copy_region(s, op, load, protected):
     source = load(op.source_file) if op.source_file is not None else s
     if source.data_version != s.data_version:
@@ -177,13 +192,7 @@ def copy_region(s, op, load, protected):
             raise ValueError(
                 f"Copy would duplicate block entity at {pos}. Select a smaller source."
             )
-    voxels = source.blocks[src]
-    if op.mirror:
-        voxels = np.flip(voxels, axis=2 if op.mirror == "x" else 1)
-    voxels = np.rot90(voxels, -op.rotate // 90, axes=(1, 2))
-    h, d, w = voxels.shape
-    high = [v + n - 1 for v, n in zip(op.destination, (w, h, d))]
-    dest = Region(low=op.destination, high=high).slices(s.size)
+    voxels, dest = placed(source.blocks[src], op, s.size)
     target = s.blocks[dest]
     mask = ~protected[dest]
     if op.skip_air:

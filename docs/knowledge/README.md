@@ -25,6 +25,10 @@ Use this workflow for new builds, reskins, restorations and procedural edits. Th
 
 Use `review_build` with `deep: true`. A roof, sign assembly or decoration can be suspended as a group without any isolated block. For maps exported with air underneath, give `anchors` inside known solid foundations. A narrow crop still follows the connections in the whole schematic, so a bridge can reach a pier outside the view. Check each reported bounding box from the side. Keep deliberate balloons and distinguish a boat hull touching water from a decoration sitting a block too high.
 
+## Record what must survive
+
+Use named `coverage` checks for full rear walls, shop posts from footing to beam, the bottom of a portal and every shelf return. Exclude intentional windows and doors or explicitly allow their materials. Use `pattern` for matching wings, trim, side panels and bench arms. Choose a known-good sample. Two equally incomplete copies can match, so also check critical cells directly. Bound the size of a marker or platform with a material count and protect the space around it.
+
 ## Trial, inspect and verify
 
 1. Try a representative patch and a difficult edge case. Dry-run `apply_operations` without `output`. Review the coordinates and block states in each warning. A clean report cannot establish visual quality.

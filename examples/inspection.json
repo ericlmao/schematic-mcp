@@ -1,0 +1,27 @@
+{
+  "after": "demo-courtyard.schem",
+  "deep": true,
+  "requirements": [
+    {
+      "type": "pattern",
+      "name": "Opposite lantern pavilions",
+      "source": {"low": [1,1,1], "high": [3,7,3]},
+      "destination": [15,1,1],
+      "mirror": "x"
+    },
+    {
+      "type": "coverage",
+      "name": "Continuous lantern post",
+      "region": {"low": [2,1,2], "high": [2,6,2]},
+      "match": ["oak_planks", "oak_log", "sea_lantern"]
+    },
+    {
+      "type": "coverage",
+      "name": "One fountain light",
+      "region": {"low": [5,1,5], "high": [13,6,13]},
+      "match": ["sea_lantern"],
+      "min_count": 1,
+      "max_count": 1
+    }
+  ]
+}

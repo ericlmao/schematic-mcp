@@ -95,6 +95,13 @@ Use the same `air_faces` on `review_build` with `unwanted_surface` to audit thes
 
 Use result-file coordinates for regions, clearance boxes and `xyz`. If sizes or offsets differ, explicitly supply `after_shift`, the XYZ position of a landmark in the result minus its position in the original. For example, a landmark at `[7,2,8]` in the original and `[9,3,4]` in the result needs `[2,1,-4]`. The entire review region must fit both files. No alignment is inferred. Shifted examples also show `before_xyz`.
 
+### Reusable requirements
+
+Pass [inspection.json](examples/inspection.json) to `review_build` after creating the courtyard. Use the same `requirements` array on an edit or creation to guard the final geometry. Unlike advisory warnings, an unmet requirement prevents publication. A dry run returns the named failures and bounded examples. These checks use absolute local coordinates in the result, independently of any crop or baseline. Up to 64 named checks fit in one call.
+
+- **coverage** checks every cell of `region` against `match` by default. Without `match` it counts non-air cells, including water. Specify actual materials when checking masonry, glazing or timber. Use `min_count` or `max_count` to bound quantities, for example a maximum of two marker blocks per NPC or a limit on furniture. Both bounds are inclusive.
+- **pattern** compares an existing `source` box to its expected copy at `destination`. Mirror X or Z before a clockwise quarter turn with the same conventions as `copy`. The modes are `exact` for transformed states, `shape` for common profiles and directional fittings, or `occupancy` for air versus non-air. Shape mode falls back to exact states for unknown shapes. The check includes air and ignores block entity data. Its optional `match` checks positions where either side matches and fails if neither side contains a match. Examples show both coordinates, expected state and actual state. Compare equivalent structural parts instead of entire stalls with intentionally different stock.
+
 ### Detached structures
 
 Set `deep: true` on `review_build`, `create_schematic` or `apply_operations` for a whole-file connection scan. This is opt-in because it follows supports through the complete schematic. The report counts `detached_groups` and their blocks, with examples in descending size order. Each example includes a point in the selected region, the whole group’s inclusive bounds, a point on its lowest row and the material directly below that point.

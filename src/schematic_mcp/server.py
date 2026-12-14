@@ -16,6 +16,7 @@ from .blocks import air, selection
 from .components import detached
 from .edits import Batch, FaceList, Matches, Point, Region, apply, bounds
 from .render import View, render
+from .requirements import Requirements, check_requirements
 from .review import check_clearances, review
 from .schem import Schematic
 from .support import FINDINGS
@@ -122,7 +123,7 @@ def positions(mask, start, limit):
         yield int(x), int(y), int(z)
 
 
-def save_reviewed(files, output, s, result, keep_clear, reject, deep, anchors):
+def save_reviewed(files, output, s, result, keep_clear, reject, deep, anchors, requirements):
     """Report failed requirements during a dry run and stop before publishing on a write."""
     report = result["review"]
     if deep or anchors or "detached_groups" in (reject or []):
@@ -136,6 +137,12 @@ def save_reviewed(files, output, s, result, keep_clear, reject, deep, anchors):
         for box in report["clearances"]:
             if box["count"]:
                 failures.append(f"keep_clear blocked at {box['examples'][0]['xyz']}")
+    if requirements:
+        report["requirements"] = check_requirements(s, requirements)
+        for item in report["requirements"]:
+            if not item["passed"]:
+                location = f" at {item['examples'][0]['xyz']}" if item["examples"] else ""
+                failures.append(f"{item['type']} {item['name']}{location}")
     result["failed_checks"] = failures
     if output is not None:
         if failures:
@@ -275,8 +282,9 @@ def make_server(root, port=8765):
         limit: Annotated[int, Field(ge=1, le=20)] = 5,
         deep: bool = False,
         anchors: Anchors | None = None,
+        requirements: Requirements | None = None,
     ) -> dict:
-        """Check fixture supports, post joints, open trapdoors, planter trim, terrain ledges, isolated blocks and lone cubes. With before, flag new local problems (including removed supports), new singles, thin details made full and changed steps. Check unwanted_surface against any listed air_faces (default up), even under roofs. All inputs and xyz use after coordinates. keep_clear checks entire boxes for non-air independently of region. For different sizes or offsets, verify landmarks and set after_shift = after XYZ minus before XYZ. Choose an overlapping region. deep checks detached groups in the final build, including existing ones, tracing supports beyond the crop. Warnings are approximate. limit caps examples per finding."""
+        """Check fixture supports, post joints, open trapdoors, planter trim, terrain ledges, isolated blocks and lone cubes. With before, flag new local problems (including removed supports), new singles, thin details made full and changed steps. Check unwanted_surface against any listed air_faces (default up), even under roofs. All inputs and xyz use after coordinates. keep_clear checks entire boxes for non-air independently of region. For different sizes or offsets, verify landmarks and set after_shift = after XYZ minus before XYZ. Choose an overlapping region. deep checks detached groups in the final build, including existing ones, tracing supports beyond the crop. Named requirements check final coverage and patterns independently of region or before. limit caps examples per finding."""
         a = files.load(before) if before is not None else None
         b = files.load(after)
         report = review(
@@ -292,6 +300,8 @@ def make_server(root, port=8765):
         )
         if keep_clear:
             report["clearances"] = check_clearances(b, keep_clear)
+        if requirements:
+            report["requirements"] = check_requirements(b, requirements, limit)
         if a is not None:
             report["file_changes"] = {
                 "offset_changed": a.offset != b.offset,
@@ -314,11 +324,12 @@ def make_server(root, port=8765):
         reject: Reject | None = None,
         deep: bool = False,
         anchors: Anchors | None = None,
+        requirements: Requirements | None = None,
     ) -> dict:
         """Omit output for a dry run with review warnings and failed_checks. Save to a NEW .schem name. Use fill, replace, replace_family, overlay or copy. protect skips edits. keep_clear requires all air after edits. reject stops saves on selected warnings. deep adds a whole-file detached_groups check. Match geometry and properties. Use replace.air_above for ground under cover. Verify states for the input version."""
         s = files.load(input)
         result = apply(s, operations, seed, protect or [], files.load, remove_block_entities)
-        save_reviewed(files, output, s, result, keep_clear, reject, deep, anchors)
+        save_reviewed(files, output, s, result, keep_clear, reject, deep, anchors, requirements)
         return {**result, "output": output, "dry_run": output is None}
 
     @server.tool(annotations=WRITE)
@@ -333,6 +344,7 @@ def make_server(root, port=8765):
         reject: Reject | None = None,
         deep: bool = False,
         anchors: Anchors | None = None,
+        requirements: Requirements | None = None,
     ) -> dict:
         """Create an air-filled Sponge v3 schematic with XYZ size and optional edits. Supply numeric Minecraft DataVersion, e.g. from inspect_schematic. Offset defaults to [0,0,0]. keep_clear requires air and reject stops saves on selected warnings. deep adds a whole-file detached_groups check."""
         origin = offset or [0, 0, 0]
@@ -340,7 +352,7 @@ def make_server(root, port=8765):
             raise ValueError("Offset must fit signed 32-bit coordinates")
         s = Schematic.empty(size, data_version, origin)
         result = apply(s, operations or [], seed, [], files.load)
-        save_reviewed(files, output, s, result, keep_clear, reject, deep, anchors)
+        save_reviewed(files, output, s, result, keep_clear, reject, deep, anchors, requirements)
         return {**summary(s), **result, "output": output}
 
     return server
