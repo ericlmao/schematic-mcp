@@ -1,7 +1,7 @@
 """Small big-endian NBT envelope reader. Keep untouched payloads byte-for-byte.
 
-Only names in the schematic schema and block states are ASCII. Never decode or
-re-encode Java modified UTF-8 in signs, items, custom metadata, etc.
+Only names in the schematic schema and block states are ASCII. The storage layer never
+re-encodes modified UTF-8. Sign inspection works on a read-only copy.
 """
 
 import struct

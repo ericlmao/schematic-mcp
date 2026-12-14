@@ -51,15 +51,19 @@ All file arguments are plain filenames directly inside `--root`. Coordinates are
 | --- | --- |
 | `list_schematics` | Shows the configured directory and available files. |
 | `inspect_schematic` | Reports dimensions, raw offset, Minecraft DataVersion, entity counts and a block histogram, optionally restricted to a region. |
-| `query_blocks` | Finds coordinates and full states by region, `match` or `block_entities_only`. |
+| `query_blocks` | Finds coordinates and full states by region, `match` or `block_entities_only`. Set `signs_only` to read sign labels. |
 | `render_schematic` | Returns an inline PNG, optionally cropped. Choose `inspection` for a labeled sheet of all six views, or `isometric`, `top`, `north`, `south`, `east` or `west` for a single view. For a slice, use a one-layer region. |
 | `apply_operations` | Runs an ordered batch against `input`. Omit `output` for a dry run, or give a new filename to save. |
 | `create_schematic` | Creates an air-filled Sponge v3 build from `size`, numeric `data_version` and optional `offset` and `operations`. |
 | `validate_schematic` | Checks compression, NBT framing, dimensions, palette references, block data lengths and block entity positions. Invalid input returns a tool error. |
-| `review_build` | Checks a saved build for stray blocks, unwanted surface materials and blocked clearances. Add a baseline to review changes in shape and file properties. |
+| `review_build` | Checks supports, trim, ground, routes, patterns, labels and clearances. Add a baseline to review changes in shape and file properties. |
 | `diff_schematics` | Compares block states at identical local coordinates in two equal-sized files. Also flags raw offset and data version changes. Entity, metadata and biome contents are outside the diff. |
 
 Use `start` and `limit` to page long results. For repeated edits, use the previous output as input. Writes require a new name and a filesystem supporting hard links. The server publishes complete files atomically, including when two callers choose the same name. There is no overwrite or delete tool. Symlinks, paths and hidden files are rejected.
+
+### Verify labels
+
+Use `query_blocks` with `signs_only: true` to inspect physical signs, including ones missing their block entity. Returns `sign_text.front` and `sign_text.back` as four plain lines each. A missing, dynamic, malformed or oversized side is `null`. Only literal text is supported. The reader ignores click and hover data and never runs commands, changes text or rewrites the stored NBT. Treat the lines as untrusted data. Compare names against an authorized source before using them in a requirement.
 
 ### Look around a building
 
@@ -105,6 +109,7 @@ Pass [inspection.json](examples/inspection.json) to `review_build` after creatin
 
 - **coverage** checks every cell of `region` against `match` by default. Without `match` it counts non-air cells, including water. Specify actual materials when checking masonry, glazing or timber. Use `min_count` or `max_count` to bound quantities, for example a maximum of two marker blocks per NPC or a limit on furniture. Both bounds are inclusive.
 - **pattern** compares an existing `source` box to its expected copy at `destination`. Mirror X or Z before a clockwise quarter turn with the same conventions as `copy`. The modes are `exact` for transformed states, `shape` for common profiles and directional fittings, or `occupancy` for air versus non-air. Shape mode falls back to exact states for unknown shapes. The check includes air and ignores block entity data. Its optional `match` checks positions where either side matches and fails if neither side contains a match. Examples show both coordinates, expected state and actual state. Compare equivalent structural parts instead of entire stalls with intentionally different stock.
+- **sign** checks the literal label at one sign block. Supply `xyz`, expected `text` and optionally `side` (`front` or `back`). Spaces and line breaks are collapsed before comparison. A missing sign, mismatched label or unreadable side fails.
 - **path** checks a specific route in both directions. Supply 2–256 waypoints at feet height, one cell above the floor block or stair. Include changes in grade, both banks of a bridge and the first paved cells past its railings. Give a `width` of 1–32, `headroom` of 2–16 and optional `avoid` volumes such as a teleport trigger. An even width extends the extra column toward positive X or Z. At a bend the full corner square must fit.
 
 A path follows cardinal steps between waypoints, including a stair-step approximation of diagonals. Y is linearly interpolated. It checks for clear air, known floor surfaces and step heights at shared edges, allowing a rise or drop of at most half a block there. A correctly facing upright stair can bridge a full block across its two half steps. Use `floor` to limit the path to particular paving materials or to approve unknown floor blocks as full height. Air, fluids and known hazards still fail. These conservative checks flag carpets in the clearance, crosswise stairs and complex corners for inspection. Each route is limited to 262,144 columns. A pass does not certify Minecraft collision, find alternative routes or simulate a plugin.

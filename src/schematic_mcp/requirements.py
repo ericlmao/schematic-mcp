@@ -10,6 +10,7 @@ from .edits import Matches, Model, Placement, Point, Region, placed, transform
 from .paths import PathCheck, check_path
 from .review import chunks, record, step_profile
 from .schem import AIR, MAX_BLOCKS, normalize
+from .signs import is_sign, read_side
 
 Count = Annotated[StrictInt, Field(ge=0, le=MAX_BLOCKS)]
 Label = Annotated[str, Field(min_length=1, max_length=80)]
@@ -148,7 +149,47 @@ def pattern(s, rule, limit):
     return {"checked": checked, "passed": checked > 0 and not result["count"], **result}
 
 
-Rule = Annotated[Coverage | Pattern | PathCheck, Field(discriminator="type")]
+class Sign(Model):
+    type: Literal["sign"]
+    name: Label
+    xyz: Point
+    side: Literal["front", "back"] = "front"
+    text: Annotated[
+        str,
+        Field(
+            min_length=1,
+            max_length=1027,
+            description="Expected literal label. Whitespace including line breaks is collapsed.",
+        ),
+    ]
+
+
+def sign(s, rule, limit):
+    x, y, z = rule.xyz
+    if not all(0 <= a < n for a, n in zip(rule.xyz, s.size)):
+        raise ValueError(f"Sign position {rule.xyz} outside the schematic")
+    block = s.palette[s.blocks[y, z, x]]
+    lines = read_side(s.tiles.get((x, y, z)), rule.side) if is_sign(block) else None
+    text = " ".join(" ".join(lines).split()) if lines is not None else None
+    passed = text == " ".join(rule.text.split())
+    return {
+        "passed": passed,
+        "side": rule.side,
+        "examples": []
+        if passed
+        else [
+            {
+                "xyz": rule.xyz,
+                "after": block,
+                "expected": rule.text,
+                "actual": text,
+                "reason": "label" if text is not None else "missing_or_unreadable",
+            }
+        ],
+    }
+
+
+Rule = Annotated[Coverage | Pattern | PathCheck | Sign, Field(discriminator="type")]
 Requirements = Annotated[
     list[Rule],
     Field(
@@ -162,6 +203,8 @@ Requirements = Annotated[
 def check_requirements(s, requirements, limit=3):
     results = []
     for rule in requirements:
-        check = {"coverage": coverage, "pattern": pattern, "path": check_path}[rule.type]
+        check = {"coverage": coverage, "pattern": pattern, "path": check_path, "sign": sign}[
+            rule.type
+        ]
         results.append({"name": rule.name, "type": rule.type, **check(s, rule, limit)})
     return results
