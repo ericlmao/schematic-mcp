@@ -29,6 +29,10 @@ Use `review_build` with `deep: true`. A roof, sign assembly or decoration can be
 
 Use named `coverage` checks for full rear walls, shop posts from footing to beam, the bottom of a portal and every shelf return. Exclude intentional windows and doors or explicitly allow their materials. Use `pattern` for matching wings, trim, side panels and bench arms. Choose a known-good sample. Two equally incomplete copies can match, so also check critical cells directly. Bound the size of a marker or platform with a material count and protect the space around it.
 
+## Check a route end to end
+
+Mark walking points on the approach, both sides of every turn, both ends of each bridge and the destination. Check a corridor wide enough for players, including the outside of corners. Include side lanes around triggers in both directions and reserve the trigger volume with `avoid`. An air-only clearance check cannot detect a hole underfoot. Use `floor` when a side path ends in grass or the wrong paving. Inspect routes from standing height at a distance as well as up close. If possible, walk them in the client without flying or teleporting across a gap.
+
 ## Trial, inspect and verify
 
 1. Try a representative patch and a difficult edge case. Dry-run `apply_operations` without `output`. Review the coordinates and block states in each warning. A clean report cannot establish visual quality.

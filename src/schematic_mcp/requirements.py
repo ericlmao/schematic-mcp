@@ -7,6 +7,7 @@ from pydantic import Field, StrictInt, model_validator
 
 from .blocks import air, profile, properties, selection
 from .edits import Matches, Model, Placement, Point, Region, placed, transform
+from .paths import PathCheck, check_path
 from .review import chunks, record, step_profile
 from .schem import AIR, MAX_BLOCKS, normalize
 
@@ -147,7 +148,7 @@ def pattern(s, rule, limit):
     return {"checked": checked, "passed": checked > 0 and not result["count"], **result}
 
 
-Rule = Annotated[Coverage | Pattern, Field(discriminator="type")]
+Rule = Annotated[Coverage | Pattern | PathCheck, Field(discriminator="type")]
 Requirements = Annotated[
     list[Rule],
     Field(
@@ -161,6 +162,6 @@ Requirements = Annotated[
 def check_requirements(s, requirements, limit=3):
     results = []
     for rule in requirements:
-        check = {"coverage": coverage, "pattern": pattern}[rule.type]
+        check = {"coverage": coverage, "pattern": pattern, "path": check_path}[rule.type]
         results.append({"name": rule.name, "type": rule.type, **check(s, rule, limit)})
     return results

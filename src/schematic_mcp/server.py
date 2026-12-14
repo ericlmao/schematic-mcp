@@ -284,7 +284,7 @@ def make_server(root, port=8765):
         anchors: Anchors | None = None,
         requirements: Requirements | None = None,
     ) -> dict:
-        """Check fixture supports, post joints, open trapdoors, planter trim, terrain ledges, isolated blocks and lone cubes. With before, flag new local problems (including removed supports), new singles, thin details made full and changed steps. Check unwanted_surface against any listed air_faces (default up), even under roofs. All inputs and xyz use after coordinates. keep_clear checks entire boxes for non-air independently of region. For different sizes or offsets, verify landmarks and set after_shift = after XYZ minus before XYZ. Choose an overlapping region. deep checks detached groups in the final build, including existing ones, tracing supports beyond the crop. Named requirements check final coverage and patterns independently of region or before. limit caps examples per finding."""
+        """Check fixture supports, post joints, open trapdoors, planter trim, terrain ledges, isolated blocks and lone cubes. With before, flag new local problems (including removed supports), new singles, thin details made full and changed steps. Check unwanted_surface against any listed air_faces (default up), even under roofs. All inputs and xyz use after coordinates. keep_clear checks entire boxes for non-air independently of region. For different sizes or offsets, verify landmarks and set after_shift = after XYZ minus before XYZ. Choose an overlapping region. deep checks detached groups in the final build, including existing ones, tracing supports beyond the crop. Named requirements check final coverage, matching patterns and full-width paths independently of region or before. limit caps examples per finding."""
         a = files.load(before) if before is not None else None
         b = files.load(after)
         report = review(
@@ -326,7 +326,7 @@ def make_server(root, port=8765):
         anchors: Anchors | None = None,
         requirements: Requirements | None = None,
     ) -> dict:
-        """Omit output for a dry run with review warnings and failed_checks. Save to a NEW .schem name. Use fill, replace, replace_family, overlay or copy. protect skips edits. keep_clear requires all air after edits. reject stops saves on selected warnings. deep adds a whole-file detached_groups check. Match geometry and properties. Use replace.air_above for ground under cover. Verify states for the input version."""
+        """Omit output for a dry run with review warnings and failed_checks. Save to a NEW .schem name. Use fill, replace, replace_family, overlay or copy. protect skips edits. keep_clear requires all air after edits. reject stops saves on selected warnings. deep adds a whole-file detached_groups check. requirements enforces named coverage, pattern and path checks. Match geometry and properties. Use replace.air_above for ground under cover. Verify states for the input version."""
         s = files.load(input)
         result = apply(s, operations, seed, protect or [], files.load, remove_block_entities)
         save_reviewed(files, output, s, result, keep_clear, reject, deep, anchors, requirements)
@@ -346,7 +346,7 @@ def make_server(root, port=8765):
         anchors: Anchors | None = None,
         requirements: Requirements | None = None,
     ) -> dict:
-        """Create an air-filled Sponge v3 schematic with XYZ size and optional edits. Supply numeric Minecraft DataVersion, e.g. from inspect_schematic. Offset defaults to [0,0,0]. keep_clear requires air and reject stops saves on selected warnings. deep adds a whole-file detached_groups check."""
+        """Create an air-filled Sponge v3 schematic with XYZ size and optional edits. Supply numeric Minecraft DataVersion, e.g. from inspect_schematic. Offset defaults to [0,0,0]. keep_clear requires air and reject stops saves on selected warnings. deep adds a whole-file detached_groups check. requirements enforces named coverage, pattern and path checks."""
         origin = offset or [0, 0, 0]
         if any(not -(2**31) <= v < 2**31 for v in origin):
             raise ValueError("Offset must fit signed 32-bit coordinates")
