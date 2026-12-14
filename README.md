@@ -52,7 +52,7 @@ All file arguments are plain filenames directly inside `--root`. Coordinates are
 | `list_schematics` | Shows the configured directory and available files. |
 | `inspect_schematic` | Reports dimensions, raw offset, Minecraft DataVersion, entity counts and a block histogram, optionally restricted to a region. |
 | `query_blocks` | Finds coordinates and full states by region, `match` or `block_entities_only`. |
-| `render_schematic` | Returns an inline PNG, optionally cropped. Choose `isometric`, `top`, `north`, `south`, `east` or `west`. For a slice, use a one-layer region. |
+| `render_schematic` | Returns an inline PNG, optionally cropped. Choose `inspection` for a labeled sheet of all six views, or `isometric`, `top`, `north`, `south`, `east` or `west` for a single view. For a slice, use a one-layer region. |
 | `apply_operations` | Runs an ordered batch against `input`. Omit `output` for a dry run, or give a new filename to save. |
 | `create_schematic` | Creates an air-filled Sponge v3 build from `size`, numeric `data_version` and optional `offset` and `operations`. |
 | `validate_schematic` | Checks compression, NBT framing, dimensions, palette references, block data lengths and block entity positions. Invalid input returns a tool error. |
@@ -60,6 +60,10 @@ All file arguments are plain filenames directly inside `--root`. Coordinates are
 | `diff_schematics` | Compares block states at identical local coordinates in two equal-sized files. Also flags raw offset and data version changes. Entity, metadata and biome contents are outside the diff. |
 
 Use `start` and `limit` to page long results. For repeated edits, use the previous output as input. Writes require a new name and a filesystem supporting hard links. The server publishes complete files atomically, including when two callers choose the same name. There is no overwrite or delete tool. Symlinks, paths and hidden files are rejected.
+
+### Look around a building
+
+Pass `{"input":"demo-courtyard.schem","view":"inspection","resolution":1024}` to `render_schematic`. This pairs opposite facades, a top view and an isometric overview. Use a tight `region` to exclude nearby buildings and trees. For an interior, set the top of the crop below the roof and compare it with an exterior crop. For a post or stair gap, use a single side view one block deep at high resolution.
 
 ### Operations
 
@@ -101,7 +105,6 @@ Pass [inspection.json](examples/inspection.json) to `review_build` after creatin
 
 - **coverage** checks every cell of `region` against `match` by default. Without `match` it counts non-air cells, including water. Specify actual materials when checking masonry, glazing or timber. Use `min_count` or `max_count` to bound quantities, for example a maximum of two marker blocks per NPC or a limit on furniture. Both bounds are inclusive.
 - **pattern** compares an existing `source` box to its expected copy at `destination`. Mirror X or Z before a clockwise quarter turn with the same conventions as `copy`. The modes are `exact` for transformed states, `shape` for common profiles and directional fittings, or `occupancy` for air versus non-air. Shape mode falls back to exact states for unknown shapes. The check includes air and ignores block entity data. Its optional `match` checks positions where either side matches and fails if neither side contains a match. Examples show both coordinates, expected state and actual state. Compare equivalent structural parts instead of entire stalls with intentionally different stock.
-
 - **path** checks a specific route in both directions. Supply 2–256 waypoints at feet height, one cell above the floor block or stair. Include changes in grade, both banks of a bridge and the first paved cells past its railings. Give a `width` of 1–32, `headroom` of 2–16 and optional `avoid` volumes such as a teleport trigger. An even width extends the extra column toward positive X or Z. At a bend the full corner square must fit.
 
 A path follows cardinal steps between waypoints, including a stair-step approximation of diagonals. Y is linearly interpolated. It checks for clear air, known floor surfaces and step heights at shared edges, allowing a rise or drop of at most half a block there. A correctly facing upright stair can bridge a full block across its two half steps. Use `floor` to limit the path to particular paving materials or to approve unknown floor blocks as full height. Air, fluids and known hazards still fail. These conservative checks flag carpets in the clearance, crosswise stairs and complex corners for inspection. Each route is limited to 262,144 columns. A pass does not certify Minecraft collision, find alternative routes or simulate a plugin.
@@ -117,7 +120,7 @@ Set `deep: true` on `review_build`, `create_schematic` or `apply_operations` for
 ## Limits
 
 - Edits retain the input format, dimensions, raw offset, metadata, biomes and entities. Changing the type beneath a block entity fails unless `remove_block_entities` explicitly permits discarding that block entity. Newly placed containers have no inventory data. Changes do not move existing mobs.
-- The editor checks block state syntax. It has no game registry, version conversion, general support simulation or neighbor updates. Check questionable palettes and placements in-game. Previews use approximate colors. Close side views show simplified vertical profiles for carpets, snow layers, slabs and other thin details. Isometric views and unknown shapes use opaque cubes. Reviews use common vanilla block names and simple neighbor tests. They cannot prove pathfinding, stability or visual quality.
+- The editor checks block state syntax. It has no game registry, version conversion, general support simulation or neighbor updates. Check questionable palettes and placements in-game. Previews use approximate colors. Close elevations approximate straight stairs, slabs, open and closed trapdoors, fences, chains, lanterns, pots, water surfaces, snow layers and carpets. Curved stairs and water flow need in-game inspection. Isometric views and unknown shapes use opaque cubes. Reviews use common vanilla block names and simple neighbor tests. They cannot prove pathfinding, stability or visual quality.
 - Only paletted Sponge v2/v3 files are supported. Legacy MCEdit, Litematica, Bedrock and Blockbench models require separate conversion. Limits include 83,886,080 cells, 65,536 palette indices, 128 MiB uncompressed NBT and a bounded isometric projection. Crop a preview if necessary.
 - Use a dedicated local directory with trusted builds. The server edits files only. It does not connect to a running world or push files to your Minecraft server.
 

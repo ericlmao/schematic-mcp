@@ -166,7 +166,7 @@ def make_server(root, port=8765):
             "Choose materials by role and preserve detail height, stair direction and slab half. Group accents deliberately. "
             "Dry-run a typical area and a tricky one under cover. Check review warnings and reserve required air with keep_clear. "
             "Save to a new name. Validate and review_build against the original, including externally generated files. "
-            "Check unwanted_surface by region under roofs and trees. Compare matching close side slices at walking height as well as overviews. "
+            "Check unwanted_surface by region under roofs and trees. Use render_schematic(view=inspection) on every structure. Compare matching close side slices at walking height as well as overviews. "
             "Use review_build(deep=true) to find detached groups, including decorations over water. Check group bounds before removing anything. "
             "Explain remaining warnings. Only claim in-game verification after a playtest."
         ),
@@ -243,7 +243,7 @@ def make_server(root, port=8765):
         region: Region | None = None,
         resolution: Annotated[int, Field(ge=128, le=1280)] = 768,
     ) -> Image:
-        """Return an approximate PNG. Close north/south/east/west views show carpet, snow and slab heights. Other shapes and isometric views use full cubes. Crop paths and entrances to one-block-deep side slices."""
+        """Return a PNG. Use inspection on a building crop for all four sides, plan and isometric. Close side views approximate stairs, slabs, panels, lights, fences and waterlines. Inspect joints in one-block-deep slices. Unknown shapes and isometric use cubes."""
         s = files.load(input)
         return Image(data=render(s, bounds(region, s.size), view, resolution), format="png")
 

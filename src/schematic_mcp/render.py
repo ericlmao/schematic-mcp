@@ -1,16 +1,16 @@
-"""Headless schematic previews. Flat material colors, one cube per block except for simple side profiles."""
+"""Headless schematic previews. Flat material colors and approximate side profiles."""
 
 import hashlib
 import io
-from itertools import pairwise
 from typing import Literal
 
 import numpy as np
-from PIL import Image, ImageColor
+from PIL import Image, ImageColor, ImageDraw, ImageFont
 
-from .blocks import air, profile
+from .blocks import air
+from .elevations import elevation
 
-View = Literal["top", "north", "south", "east", "west", "isometric"]
+View = Literal["top", "north", "south", "east", "west", "isometric", "inspection"]
 COLORS = {
     "snow": "edf7ff",
     "ice": "86b8fa",
@@ -85,27 +85,6 @@ def color(state):
     return [80 + b // 2 for b in hashlib.sha256(name.encode()).digest()[:3]]
 
 
-def elevation(rays, palette, is_air, samples):
-    """Trace one depth plane per distinct band of visible block profiles."""
-    spans = np.array([profile(state) or (0, 16) for state in palette])
-    low, high = np.rint(spans * samples / 16).astype(int).T
-    # A carpet still gets one pixel at modest zoom. Adjacent layers share work.
-    high = np.maximum(high, low + 1)
-    edges = np.unique(np.concatenate((low, high, [0, samples])))
-    rows, cols = rays.shape[1:]
-    ids = np.empty((rows, samples, cols), np.int32)
-    depth = np.empty_like(ids)
-    for bottom, top in pairwise(edges):
-        visible = (~is_air & (low <= bottom) & (high >= top))[rays]
-        first = visible.argmax(axis=0)
-        nearest = np.take_along_axis(rays, first[None], axis=0)[0].astype(np.int32)
-        nearest[~visible.any(axis=0)] = -1
-        band = slice(samples - top, samples - bottom)
-        ids[:, band, :] = nearest[:, None, :]
-        depth[:, band, :] = first[:, None, :]
-    return ids.reshape(-1, cols), depth.reshape(-1, cols)
-
-
 def orthographic(blocks, palette, view, resolution):
     # First dimension points away from the camera. North is up on a map.
     rays = {
@@ -127,7 +106,7 @@ def orthographic(blocks, palette, view, resolution):
         rays = rays[:, centers(rows)[:, None], centers(cols)]
     samples = 1 if view == "top" else max(1, min(16, int(scale)))
     if samples > 1:
-        ids, depth = elevation(rays, palette, air(palette), samples)
+        ids, depth = elevation(rays, palette, view, samples)
     else:
         solid = ~air(palette)[rays]
         depth = solid.argmax(axis=0)
@@ -184,7 +163,7 @@ def isometric(blocks, is_air, resolution):
     return ids, light
 
 
-def render(s, area, view, resolution):
+def single_view(s, area, view, resolution):
     blocks = s.blocks[area]
     if view == "isometric":
         ids, light = isometric(blocks, air(s.palette), resolution)
@@ -195,13 +174,50 @@ def render(s, area, view, resolution):
     rgb[ids < 0] = (27, 35, 45)
     image = Image.fromarray(rgb)
     if view != "isometric":
-        grid_size = image.width, image.height // samples
+        grid_size = image.width // samples, image.height // samples
         scale = (resolution - 16) / max(grid_size)
         image = image.resize(
             tuple(max(1, round(n * scale)) for n in grid_size), Image.Resampling.NEAREST
         )
     canvas = Image.new("RGB", (image.width + 16, image.height + 16), (27, 35, 45))
     canvas.paste(image, (8, 8))
+    return canvas
+
+
+def inspection(s, area, resolution):
+    """Opposite elevations, plan and overview of exactly the same inclusive box."""
+    background = (27, 35, 45)
+    canvas = Image.new("RGB", (resolution, resolution), background)
+    ink = ImageDraw.Draw(canvas)
+    w, h = resolution // 2, resolution // 3
+    label = max(7, min(17, h // 9))
+    font = ImageFont.load_default(size=label)
+    for i, view in enumerate(("north", "south", "west", "east", "top", "isometric")):
+        x, y = (i % 2) * w, (i // 2) * h
+        pic = single_view(s, area, view, w)
+        pic.thumbnail((w, h - label - 4), Image.Resampling.NEAREST)
+        canvas.paste(
+            pic, (x + (w - pic.width) // 2, y + label + 2 + (h - label - 2 - pic.height) // 2)
+        )
+        ink.text(
+            (x + w // 2, y + label // 2 + 2),
+            view.title(),
+            fill=(219, 232, 240),
+            anchor="mm",
+            font=font,
+        )
+    ink.line((w, 0, w, resolution), fill=(69, 84, 99))
+    for y in (h, h * 2):
+        ink.line((0, y, resolution, y), fill=(69, 84, 99))
+    return canvas
+
+
+def render(s, area, view, resolution):
+    image = (
+        inspection(s, area, resolution)
+        if view == "inspection"
+        else single_view(s, area, view, resolution)
+    )
     out = io.BytesIO()
-    canvas.save(out, format="PNG")
+    image.save(out, format="PNG")
     return out.getvalue()

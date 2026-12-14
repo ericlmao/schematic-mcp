@@ -89,10 +89,11 @@ def test_restart(tmp_path):
                 region={"low": [2, 0, 3], "high": [4, 2, 4]},
             )
             assert found["total"] == 6 and found["blocks"][0]["xyz"] == [2, 1, 3]
-            result = await session.call_tool(
-                "render_schematic", {"input": "out.schem", "view": "top"}
-            )
-            assert base64.b64decode(result.content[0].data).startswith(b"\x89PNG")
+            for view in ("top", "inspection"):
+                result = await session.call_tool(
+                    "render_schematic", {"input": "out.schem", "view": view}
+                )
+                assert base64.b64decode(result.content[0].data).startswith(b"\x89PNG")
 
     asyncio.run(workflow())
 
