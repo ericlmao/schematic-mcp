@@ -13,6 +13,7 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 
 from .blocks import air, selection
+from .components import detached
 from .edits import Batch, Matches, Point, Region, apply, bounds
 from .render import View, render
 from .review import check_clearances, review
@@ -26,9 +27,18 @@ Limit = Annotated[int, Field(ge=1, le=256)]
 Start = Annotated[int, Field(ge=0, le=2**31 - 1)]
 
 
+Anchors = Annotated[
+    list[Point],
+    Field(
+        max_length=32,
+        description="Known connected foundations in padded maps. Enables deep inspection.",
+    ),
+]
 Clearances = Annotated[list[Region], Field(max_length=32)]
-WarningName = Literal["thin_to_full", "step_changes", "isolated", "lone_cubes", *FINDINGS]
-Reject = Annotated[list[WarningName], Field(max_length=4 + len(FINDINGS))]
+WarningName = Literal[
+    "thin_to_full", "step_changes", "isolated", "lone_cubes", "detached_groups", *FINDINGS
+]
+Reject = Annotated[list[WarningName], Field(max_length=5 + len(FINDINGS))]
 
 
 class Workspace:
@@ -112,9 +122,11 @@ def positions(mask, start, limit):
         yield int(x), int(y), int(z)
 
 
-def save_reviewed(files, output, s, result, keep_clear, reject):
+def save_reviewed(files, output, s, result, keep_clear, reject, deep, anchors):
     """Report failed requirements during a dry run and stop before publishing on a write."""
     report = result["review"]
+    if deep or anchors or "detached_groups" in (reject or []):
+        report["detached_groups"] = detached(s, bounds(None, s.size), 3, anchors)
     failures = []
     for key in dict.fromkeys(reject or []):
         if report[key]["count"]:
@@ -148,6 +160,7 @@ def make_server(root, port=8765):
             "Dry-run a typical area and a tricky one under cover. Check review warnings and reserve required air with keep_clear. "
             "Save to a new name. Validate and review_build against the original, including externally generated files. "
             "Check unwanted_surface by region under roofs and trees. Compare matching close side slices at walking height as well as overviews. "
+            "Use review_build(deep=true) to find detached groups, including decorations over water. Check group bounds before removing anything. "
             "Explain remaining warnings. Only claim in-game verification after a playtest."
         ),
     )
@@ -259,8 +272,10 @@ def make_server(root, port=8765):
         unwanted_surface: Matches | None = None,
         keep_clear: Clearances | None = None,
         limit: Annotated[int, Field(ge=1, le=20)] = 5,
+        deep: bool = False,
+        anchors: Anchors | None = None,
     ) -> dict:
-        """Check fixture supports, post joints, open trapdoors, planter trim, terrain ledges, isolated blocks and lone cubes. With before, flag new local problems (including removed supports), new singles, thin details made full and changed steps. Check unwanted_surface with air immediately above, even under roofs. All inputs and xyz use after coordinates. keep_clear checks entire boxes for non-air independently of region. For different sizes or offsets, verify landmarks and set after_shift = after XYZ minus before XYZ. Choose an overlapping region. Warnings are approximate. limit caps examples per finding."""
+        """Check fixture supports, post joints, open trapdoors, planter trim, terrain ledges, isolated blocks and lone cubes. With before, flag new local problems (including removed supports), new singles, thin details made full and changed steps. Check unwanted_surface with air immediately above, even under roofs. All inputs and xyz use after coordinates. keep_clear checks entire boxes for non-air independently of region. For different sizes or offsets, verify landmarks and set after_shift = after XYZ minus before XYZ. Choose an overlapping region. deep checks detached groups in the final build, including existing ones, tracing supports beyond the crop. Warnings are approximate. limit caps examples per finding."""
         a = files.load(before) if before is not None else None
         b = files.load(after)
         report = review(
@@ -269,6 +284,8 @@ def make_server(root, port=8765):
             before=a,
             after_shift=after_shift,
             unwanted_surface=unwanted_surface,
+            deep=deep,
+            anchors=anchors,
             limit=limit,
         )
         if keep_clear:
@@ -293,11 +310,13 @@ def make_server(root, port=8765):
         remove_block_entities: bool = False,
         keep_clear: Clearances | None = None,
         reject: Reject | None = None,
+        deep: bool = False,
+        anchors: Anchors | None = None,
     ) -> dict:
-        """Omit output for a dry run with review warnings and failed_checks. Save to a NEW .schem name. Use fill, replace, replace_family, overlay or copy. protect skips edits. keep_clear requires all air after edits. reject stops saves on selected warnings. Match geometry and properties. Use replace.air_above for ground under cover. Verify states for the input version."""
+        """Omit output for a dry run with review warnings and failed_checks. Save to a NEW .schem name. Use fill, replace, replace_family, overlay or copy. protect skips edits. keep_clear requires all air after edits. reject stops saves on selected warnings. deep adds a whole-file detached_groups check. Match geometry and properties. Use replace.air_above for ground under cover. Verify states for the input version."""
         s = files.load(input)
         result = apply(s, operations, seed, protect or [], files.load, remove_block_entities)
-        save_reviewed(files, output, s, result, keep_clear, reject)
+        save_reviewed(files, output, s, result, keep_clear, reject, deep, anchors)
         return {**result, "output": output, "dry_run": output is None}
 
     @server.tool(annotations=WRITE)
@@ -310,14 +329,16 @@ def make_server(root, port=8765):
         seed: Seed = 0,
         keep_clear: Clearances | None = None,
         reject: Reject | None = None,
+        deep: bool = False,
+        anchors: Anchors | None = None,
     ) -> dict:
-        """Create an air-filled Sponge v3 schematic with XYZ size and optional edits. Supply numeric Minecraft DataVersion, e.g. from inspect_schematic. Offset defaults to [0,0,0]. keep_clear requires air and reject stops saves on selected warnings."""
+        """Create an air-filled Sponge v3 schematic with XYZ size and optional edits. Supply numeric Minecraft DataVersion, e.g. from inspect_schematic. Offset defaults to [0,0,0]. keep_clear requires air and reject stops saves on selected warnings. deep adds a whole-file detached_groups check."""
         origin = offset or [0, 0, 0]
         if any(not -(2**31) <= v < 2**31 for v in origin):
             raise ValueError("Offset must fit signed 32-bit coordinates")
         s = Schematic.empty(size, data_version, origin)
         result = apply(s, operations or [], seed, [], files.load)
-        save_reviewed(files, output, s, result, keep_clear, reject)
+        save_reviewed(files, output, s, result, keep_clear, reject, deep, anchors)
         return {**summary(s), **result, "output": output}
 
     return server

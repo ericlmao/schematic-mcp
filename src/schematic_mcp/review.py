@@ -4,6 +4,7 @@ import numpy as np
 
 from . import support
 from .blocks import air, air_above, profile, properties, selection
+from .components import detached
 
 
 def chunks(area):
@@ -111,7 +112,17 @@ def check_support(findings, part, after, before, shift, limit, roles, previous):
             row["reason"] = reason
 
 
-def review(after, area, *, before=None, after_shift=None, unwanted_surface=None, limit=5):
+def review(
+    after,
+    area,
+    *,
+    before=None,
+    after_shift=None,
+    unwanted_surface=None,
+    limit=5,
+    deep=False,
+    anchors=None,
+):
     """Use final states, ignoring palette order and transient intermediate operations."""
     dx, dy, dz = after_shift or (0, 0, 0)
     shift = dy, dz, dx
@@ -180,6 +191,8 @@ def review(after, area, *, before=None, after_shift=None, unwanted_surface=None,
             record(findings["lone_cubes"], lone, part, after, before, shift, limit)
     if before is not None:
         findings["changed_blocks"] = changed
+    if deep or anchors:
+        findings["detached_groups"] = detached(after, area, limit, anchors)
     return findings
 
 

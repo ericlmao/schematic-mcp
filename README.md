@@ -93,6 +93,14 @@ Pass [review.json](examples/review.json) to `review_build` after creating the ex
 
 Use result-file coordinates for regions, clearance boxes and `xyz`. If sizes or offsets differ, explicitly supply `after_shift`, the XYZ position of a landmark in the result minus its position in the original. For example, a landmark at `[7,2,8]` in the original and `[9,3,4]` in the result needs `[2,1,-4]`. The entire review region must fit both files. No alignment is inferred. Shifted examples also show `before_xyz`.
 
+### Detached structures
+
+Set `deep: true` on `review_build`, `create_schematic` or `apply_operations` for a whole-file connection scan. This is opt-in because it follows supports through the complete schematic. The report counts `detached_groups` and their blocks, with examples in descending size order. Each example includes a point in the selected region, the whole group’s inclusive bounds, a point on its lowest row and the material directly below that point.
+
+- The scan follows shared faces, including half-height slab contacts. Water, air, plants and small decorations cannot hold up an assembly. Unknown shapes are treated conservatively as solid. Any group reaching a file face may connect outside the selection and is exempt.
+- On a map padded with air, pass up to 32 `anchors` in known foundations, for example `"anchors": [[5,2,4]]`. These also enable the scan. Inspect intentional floating features individually.
+- A crop selects whole groups intersecting that crop. These checks concern the final geometry, even with a baseline. `"reject": ["detached_groups"]` enables the scan and blocks a save if any group remains. The scan caps memory at four million horizontal runs and reports an error if the input is too fragmented.
+
 ## Limits
 
 - Edits retain the input format, dimensions, raw offset, metadata, biomes and entities. Changing the type beneath a block entity fails unless `remove_block_entities` explicitly permits discarding that block entity. Newly placed containers have no inventory data. Changes do not move existing mobs.

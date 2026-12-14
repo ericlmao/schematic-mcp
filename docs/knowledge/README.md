@@ -21,6 +21,10 @@ Use this workflow for new builds, reskins, restorations and procedural edits. Th
 - Look around the entire perimeter of each planter and building. Inspect behind stalls as well as across their counters. A repair to a repeated feature should be tested on the entire set, including rotations and reflections. Check where two generators write to the same corner.
 - Read local warnings with and without a baseline. The baseline helps identify a new loss of support. The full scan finds inherited issues. Treat an intentional overhang or decorative screen as a documented exception. Never fill all warnings indiscriminately.
 
+## Trace supports through the entire model
+
+Use `review_build` with `deep: true`. A roof, sign assembly or decoration can be suspended as a group without any isolated block. For maps exported with air underneath, give `anchors` inside known solid foundations. A narrow crop still follows the connections in the whole schematic, so a bridge can reach a pier outside the view. Check each reported bounding box from the side. Keep deliberate balloons and distinguish a boat hull touching water from a decoration sitting a block too high.
+
 ## Trial, inspect and verify
 
 1. Try a representative patch and a difficult edge case. Dry-run `apply_operations` without `output`. Review the coordinates and block states in each warning. A clean report cannot establish visual quality.
