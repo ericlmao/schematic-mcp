@@ -2,6 +2,7 @@
 
 import numpy as np
 
+from . import support
 from .blocks import air, air_above, profile, properties, selection
 
 
@@ -84,19 +85,48 @@ def step_profile(state):
     return None
 
 
+def check_support(findings, part, after, before, shift, limit, roles, previous):
+    """Compare the condition, not just the anchor. Removing its support is an edit too."""
+    problems = support.issues(after, part, roles)
+    if not problems:
+        return
+    old = {}
+    if before is not None:
+        old = support.issues(before, translate(part, shift, before.blocks.shape), previous)
+    seen = {}
+    for (key, reason), pos in problems.items():
+        mask = np.zeros(after.blocks[part].shape, bool)
+        mask[pos] = True
+        if (key, reason) in old:
+            mask[old[key, reason]] = False
+        if key in seen:
+            mask &= ~seen[key]
+            seen[key] |= mask
+        else:
+            seen[key] = mask
+        entry = findings[key]
+        first = len(entry["examples"])
+        record(entry, mask, part, after, before, shift, limit)
+        for row in entry["examples"][first:]:
+            row["reason"] = reason
+
+
 def review(after, area, *, before=None, after_shift=None, unwanted_surface=None, limit=5):
     """Use final states, ignoring palette order and transient intermediate operations."""
     dx, dy, dz = after_shift or (0, 0, 0)
     shift = dy, dz, dx
     is_air = air(after.palette)
     full = np.array([profile(state) == (0, 16) for state in after.palette])
-    keys = ["isolated", "lone_cubes"]
+    keys = ["isolated", "lone_cubes", *support.FINDINGS]
+    roles = support.tables(after.palette)
+    previous = None
     if before is not None:
         if after_shift is None and (before.size != after.size or before.offset != after.offset):
             raise ValueError(
                 "Dimensions or offsets differ. Verify landmarks and specify after_shift explicitly."
             )
         translate(area, shift, before.blocks.shape)
+        previous = roles if before.palette is after.palette else support.tables(before.palette)
         old_air = air(before.palette)
         thin = np.array([is_thin(state) for state in before.palette])
         lookup = np.array([before.index.get(state, -1) for state in after.palette], np.int32)
@@ -118,6 +148,7 @@ def review(after, area, *, before=None, after_shift=None, unwanted_surface=None,
     changed = 0
     for part in chunks(area):
         new = after.blocks[part]
+        check_support(findings, part, after, before, shift, limit, roles, previous)
         if unwanted_surface:
             mask = unwanted[new] & air_above(after.blocks, is_air, part)
             record(findings["unwanted_surface"], mask, part, after, before, shift, limit)

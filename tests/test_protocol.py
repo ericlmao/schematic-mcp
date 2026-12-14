@@ -217,3 +217,45 @@ def test_review_and_save_guards(tmp_path):
             assert final["review"]["thin_to_full"]["count"] == 0
 
     asyncio.run(workflow())
+
+
+def test_post_guard_catches_a_removed_support(tmp_path):
+    async def workflow():
+        async with client(tmp_path) as session:
+            await call(
+                session,
+                "create_schematic",
+                output="hut.schem",
+                size=[4, 4, 4],
+                data_version=3465,
+                operations=[
+                    {
+                        "type": "fill",
+                        "region": {"low": [1, 0, 1], "high": [2, 3, 1]},
+                        "block": "spruce_planks",
+                    },
+                    {
+                        "type": "fill",
+                        "region": {"low": [1, 1, 1], "high": [1, 2, 1]},
+                        "block": "bookshelf",
+                    },
+                ],
+            )
+            args = {
+                "input": "hut.schem",
+                "reject": ["unsupported"],
+                "operations": [
+                    {
+                        "type": "fill",
+                        "region": {"low": [1, 0, 1], "high": [1, 0, 1]},
+                        "block": "air",
+                    }
+                ],
+            }
+            dry = await call(session, "apply_operations", **args)
+            assert dry["failed_checks"] == ["unsupported at [1, 1, 1]"]
+            assert dry["review"]["unsupported"]["count"] == 1
+            result = await session.call_tool("apply_operations", dict(args, output="broken.schem"))
+            assert result.isError and not (tmp_path / "broken.schem").exists()
+
+    asyncio.run(workflow())

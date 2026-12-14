@@ -17,6 +17,7 @@ from .edits import Batch, Matches, Point, Region, apply, bounds
 from .render import View, render
 from .review import check_clearances, review
 from .schem import Schematic
+from .support import FINDINGS
 
 READ = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
 WRITE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False)
@@ -26,8 +27,8 @@ Start = Annotated[int, Field(ge=0, le=2**31 - 1)]
 
 
 Clearances = Annotated[list[Region], Field(max_length=32)]
-WarningName = Literal["thin_to_full", "step_changes", "isolated", "lone_cubes"]
-Reject = Annotated[list[WarningName], Field(max_length=4)]
+WarningName = Literal["thin_to_full", "step_changes", "isolated", "lone_cubes", *FINDINGS]
+Reject = Annotated[list[WarningName], Field(max_length=4 + len(FINDINGS))]
 
 
 class Workspace:
@@ -259,7 +260,7 @@ def make_server(root, port=8765):
         keep_clear: Clearances | None = None,
         limit: Annotated[int, Field(ge=1, le=20)] = 5,
     ) -> dict:
-        """Find isolated blocks and lone cubes. With before, check only new singles and flag thin details made full and changed steps. Check unwanted_surface with air immediately above, even under roofs. All inputs and xyz use after coordinates. keep_clear checks entire boxes for non-air independently of region. For different sizes or offsets, verify landmarks and set after_shift = after XYZ minus before XYZ. Choose an overlapping region. Warnings are approximate. limit caps examples per finding."""
+        """Check fixture supports, post joints, open trapdoors, planter trim, terrain ledges, isolated blocks and lone cubes. With before, flag new local problems (including removed supports), new singles, thin details made full and changed steps. Check unwanted_surface with air immediately above, even under roofs. All inputs and xyz use after coordinates. keep_clear checks entire boxes for non-air independently of region. For different sizes or offsets, verify landmarks and set after_shift = after XYZ minus before XYZ. Choose an overlapping region. Warnings are approximate. limit caps examples per finding."""
         a = files.load(before) if before is not None else None
         b = files.load(after)
         report = review(

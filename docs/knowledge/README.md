@@ -15,6 +15,12 @@ Use this workflow for new builds, reskins, restorations and procedural edits. Th
 - Use related materials in coherent patches. Place accents at corners, thresholds and repeated architectural features. Review probability-based scatter at player scale. A fixed seed makes scatter repeatable without making its placement meaningful.
 - Inspect both sky-exposed surfaces and ground under eaves, trees, bridges and awnings. `replace.air_above` reaches covered ground. Bound it vertically and horizontally to exclude indoor floors and caves. Check side faces and ground beneath plants separately.
 
+## Check what holds each detail up
+
+- Follow a post from its base to the eave. A thin vertical trapdoor can replace a foot by accident. A top slab leaves half a block of air above a post, and a lower slab leaves space below the next block. Check shelves, pot stands, bench ends and lamp chains by contact, including support on the hidden side.
+- Look around the entire perimeter of each planter and building. Inspect behind stalls as well as across their counters. A repair to a repeated feature should be tested on the entire set, including rotations and reflections. Check where two generators write to the same corner.
+- Read local warnings with and without a baseline. The baseline helps identify a new loss of support. The full scan finds inherited issues. Treat an intentional overhang or decorative screen as a documented exception. Never fill all warnings indiscriminately.
+
 ## Trial, inspect and verify
 
 1. Try a representative patch and a difficult edge case. Dry-run `apply_operations` without `output`. Review the coordinates and block states in each warning. A clean report cannot establish visual quality.
