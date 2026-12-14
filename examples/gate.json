@@ -1,0 +1,25 @@
+{
+  "output": "demo-gate.schem",
+  "size": [25,20,17],
+  "data_version": 3465,
+  "operations": [
+    {"type":"fill","block":"stone_bricks","region":{"low":[0,0,0],"high":[24,0,16]}},
+    {"type":"fill","shape":"cylinder","axis":"z","block":"blue_concrete","region":{"low":[4,1,8],"high":[20,17,8]}},
+    {"type":"fill","shape":"cylinder","axis":"z","block":"blue_stained_glass","region":{"low":[4,1,7],"high":[20,17,7]}},
+    {"type":"fill","shape":"cylinder","axis":"z","block":"blue_stained_glass","region":{"low":[4,1,9],"high":[20,17,9]}},
+    {"type":"fill","shape":"ring","axis":"z","thickness":2,"block":"obsidian","region":{"low":[4,1,6],"high":[20,17,10]}},
+    {"type":"fill","shape":"ring","axis":"z","block":"polished_blackstone_bricks","region":{"low":[5,2,5],"high":[19,16,5]}},
+    {"type":"fill","shape":"ring","axis":"z","block":"polished_blackstone_bricks","region":{"low":[5,2,11],"high":[19,16,11]}}
+  ],
+  "keep_clear":[
+    {"low":[10,1,12],"high":[14,3,14]},
+    {"low":[10,1,2],"high":[14,3,4]}
+  ],
+  "requirements":[
+    {"type":"pattern","name":"Two raised rims","source":{"low":[4,1,5],"high":[20,17,7]},"mirror":"z","destination":[4,1,9]},
+    {"type":"coverage","name":"Recessed center","region":{"low":[12,9,8],"high":[12,9,8]},"match":["blue_concrete"]},
+    {"type":"path","name":"West bypass","points":[[2,1,15],[2,1,1]],"width":3,"headroom":3},
+    {"type":"path","name":"East bypass","points":[[22,1,15],[22,1,1]],"width":3,"headroom":3}
+  ],
+  "reject":["detached_groups"]
+}

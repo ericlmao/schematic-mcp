@@ -73,13 +73,21 @@ Pass `{"input":"demo-courtyard.schem","view":"inspection","resolution":1024}` to
 
 Each batch contains 1–256 operations. Use `protect` on `apply_operations` to exclude a list of destination regions from every operation. `changed_blocks` counts net differences. Intermediate edits are included in `changes_per_operation`.
 
-- **fill** paints `block` in a region. Options include a `match` filter and `shape` of `box`, `walls`, `shell`, `ellipsoid` or vertical `cylinder`. Use air to carve.
+- **fill** paints `block` in a region. Options include a `match` filter and `shape` of `box`, `walls`, `shell`, `ellipsoid`, `cylinder` or `ring`. Use air to carve.
 - **replace** changes a list of matching states to `block`. Set `exposed_only` for the highest non-air block in each column. Set `air_above` for any non-air block with air immediately above, even under roofs. Set `air_faces` to check for air on any named face, for example `["south","down"]` for the back and underside of a north-facing building. Combining options requires all filters to pass. The file ceiling counts as open and crop edges use the actual neighbors. Set `preserve_states` only for compatible blocks. Explicit target properties win.
 - **replace_family** swaps Minecraft material prefixes such as `oak` to `spruce`, including stripped variants, keeping properties. This is a name substitution. Check that every resulting type exists for your version.
 - **overlay** places `block` one cell above the highest non-air block where the support matches `match`. The destination must fit the region and the original build height. Choose valid support blocks explicitly.
 - **copy** snapshots a source `region` and pastes at the new minimum corner `destination`. It can read a separate `source_file` of the same DataVersion. It skips air by default. Optional `mirror` along X or Z precedes clockwise `rotate` by 0, 90, 180 or 270 degrees. Common facing, axis, connection, rotation, stair, door and rail properties transform with the blocks. Test unusual or modded states. Copies exclude entities and biomes, and reject sources containing block entities.
 
 A bare match like `["oak_log"]` includes all axes. A state like `["oak_log[axis=x]"]` matches the full property set. The default namespace is `minecraft`. Paint operations accept a per-block `probability` between 0 and 1. Batch `seed` defaults to 0 for reproducibility.
+
+### Layered arches and circular openings
+
+Use [gate.json](examples/gate.json) with `create_schematic` for a small freestanding gate with two bypasses. It has a solid recessed center and no active teleport blocks. Inspect it from the sides to see how the rims project beyond the glazing.
+
+- For `fill` with shape `ring` or `cylinder`, `axis` is the depth direction. The default Y produces a horizontal ellipse. Use X or Z for a vertical ellipse. The other two box dimensions control its diameter. Equal diameters give a circle.
+- A ring paints only the rim. `thickness` defaults to one block. The opening and all cells outside the ellipse keep their original blocks. The rim uses a square inset to keep diagonal segments face-connected. A rim too thick to leave an opening fails. Vary the depth of nested rings instead of stacking more surface decoration.
+- Verify the approach, side profile, return face, clear walking area and the sight line to any destination behind the arch. Reserve each bypass as a named path before saving.
 
 ### Build review
 

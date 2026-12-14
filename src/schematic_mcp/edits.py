@@ -4,7 +4,7 @@ from copy import copy
 from typing import Annotated, Literal
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict, Field, StrictInt
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
 
 from .blocks import FACES, air, air_above, air_faces, properties, selection
 from .review import review
@@ -43,8 +43,25 @@ class Paint(Model):
 class Fill(Paint):
     type: Literal["fill"]
     block: State
-    shape: Literal["box", "walls", "shell", "ellipsoid", "cylinder"] = "box"
+    shape: Literal["box", "walls", "shell", "ellipsoid", "cylinder", "ring"] = "box"
+    axis: Literal["x", "y", "z"] = Field(
+        default="y", description="Cylinder or ring depth axis. For a vertical portal use x or z."
+    )
+    thickness: StrictInt = Field(
+        default=1,
+        ge=1,
+        le=32767,
+        description="Rim width in blocks for a ring. The opening is left untouched.",
+    )
     match: Matches | None = Field(default=None, description="Only paint these existing states")
+
+    @model_validator(mode="after")
+    def shape_options(self):
+        if self.axis != "y" and self.shape not in ("cylinder", "ring"):
+            raise ValueError("axis only applies to a cylinder or ring")
+        if self.thickness != 1 and self.shape != "ring":
+            raise ValueError("thickness only applies to a ring")
+        return self
 
 
 class Replace(Paint):
@@ -105,16 +122,29 @@ def surface(s):
     return np.where(solid.any(axis=0), s.size[1] - 1 - solid.argmax(axis=0), -1)
 
 
-def geometry(shape, dims):
+def geometry(shape, dims, axis="y", thickness=1):
     y, z, x = np.ogrid[tuple(slice(n) for n in dims)]
     h, d, w = dims
     if shape in ("shell", "walls"):
         edges = (x == 0) | (x == w - 1) | (z == 0) | (z == d - 1)
         return edges if shape == "walls" else edges | (y == 0) | (y == h - 1)
-    distance = ((2 * x + 1 - w) / w) ** 2 + ((2 * z + 1 - d) / d) ** 2
     if shape == "ellipsoid":
-        distance = distance + ((2 * y + 1 - h) / h) ** 2
-    return distance <= 1
+        return ((2 * x + 1 - w) / w) ** 2 + ((2 * z + 1 - d) / d) ** 2 + (
+            (2 * y + 1 - h) / h
+        ) ** 2 <= 1
+    # Work in the cross-section only. The paint mask broadcasts it through the depth.
+    (a, m), (b, n) = [(p, size) for key, p, size in zip("yzx", (y, z, x), dims) if key != axis]
+    u, v = np.abs(2 * a + 1 - m), np.abs(2 * b + 1 - n)
+    filled = (u / m) ** 2 + (v / n) ** 2 <= 1
+    if shape == "ring":
+        # Erode the filled ellipse by square neighborhoods. An independent
+        # smaller ellipse can leave diagonal-only joints on a one-block rim.
+        r = 2 * thickness
+        inner = ((u + r) / m) ** 2 + ((v + r) / n) ** 2 <= 1
+        if not inner.any():
+            raise ValueError("Ring has no opening. Widen its region or reduce thickness.")
+        filled &= ~inner
+    return filled
 
 
 def state_with(name, props):
@@ -149,6 +179,12 @@ def transform(state, op):
             idx = (0 if op.mirror == "x" else 2) - idx
         return directions[(idx + turn) % 4]
 
+    if (
+        name.startswith("minecraft:")
+        and name.endswith(("_stairs", "_trapdoor"))
+        and remap("north") != "north"
+    ):
+        props.setdefault("facing", "north")
     result = {}
     for key, value in props.items():
         if key == "axis" and value in ("x", "z") and turn % 2:
@@ -223,7 +259,7 @@ def paint(s, op, rng, protected):
         if op.match:
             mask &= selection(s.palette, op.match)[target]
         if isinstance(op, Fill) and op.shape != "box":
-            mask &= geometry(op.shape, target.shape)
+            mask &= geometry(op.shape, target.shape, op.axis, op.thickness)
         if isinstance(op, Replace) and op.exposed_only:
             y = np.arange(area[0].start, area[0].stop)[:, None, None]
             mask &= surface(s)[area[1:]] == y
