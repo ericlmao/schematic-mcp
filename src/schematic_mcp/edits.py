@@ -6,10 +6,11 @@ from typing import Annotated, Literal
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
-from .blocks import air, air_above, properties, selection
+from .blocks import FACES, air, air_above, air_faces, properties, selection
 from .review import review
 from .schem import normalize
 
+FaceList = Annotated[list[Literal[*FACES]], Field(min_length=1, max_length=6)]
 Point = Annotated[list[StrictInt], Field(min_length=3, max_length=3)]
 State = Annotated[str, Field(min_length=1, max_length=1024)]
 Matches = Annotated[list[State], Field(min_length=1, max_length=256)]
@@ -55,6 +56,10 @@ class Replace(Paint):
     )
     exposed_only: bool = Field(
         default=False, description="Only the highest non-air block in each column"
+    )
+    air_faces: FaceList | None = Field(
+        default=None,
+        description="Only non-air blocks next to air on any listed face. Reads beyond the region.",
     )
     air_above: bool = Field(
         default=False,
@@ -213,6 +218,8 @@ def paint(s, op, rng, protected):
         if isinstance(op, Replace) and op.exposed_only:
             y = np.arange(area[0].start, area[0].stop)[:, None, None]
             mask &= surface(s)[area[1:]] == y
+        if isinstance(op, Replace) and op.air_faces:
+            mask &= air_faces(s.blocks, air(s.palette), area, op.air_faces)
         if isinstance(op, Replace) and op.air_above:
             mask &= air_above(s.blocks, air(s.palette), area)
     if op.probability < 1:

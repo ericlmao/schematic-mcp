@@ -14,7 +14,7 @@ from pydantic import Field
 
 from .blocks import air, selection
 from .components import detached
-from .edits import Batch, Matches, Point, Region, apply, bounds
+from .edits import Batch, FaceList, Matches, Point, Region, apply, bounds
 from .render import View, render
 from .review import check_clearances, review
 from .schem import Schematic
@@ -270,12 +270,13 @@ def make_server(root, port=8765):
         region: Region | None = None,
         after_shift: Point | None = None,
         unwanted_surface: Matches | None = None,
+        air_faces: FaceList | None = None,
         keep_clear: Clearances | None = None,
         limit: Annotated[int, Field(ge=1, le=20)] = 5,
         deep: bool = False,
         anchors: Anchors | None = None,
     ) -> dict:
-        """Check fixture supports, post joints, open trapdoors, planter trim, terrain ledges, isolated blocks and lone cubes. With before, flag new local problems (including removed supports), new singles, thin details made full and changed steps. Check unwanted_surface with air immediately above, even under roofs. All inputs and xyz use after coordinates. keep_clear checks entire boxes for non-air independently of region. For different sizes or offsets, verify landmarks and set after_shift = after XYZ minus before XYZ. Choose an overlapping region. deep checks detached groups in the final build, including existing ones, tracing supports beyond the crop. Warnings are approximate. limit caps examples per finding."""
+        """Check fixture supports, post joints, open trapdoors, planter trim, terrain ledges, isolated blocks and lone cubes. With before, flag new local problems (including removed supports), new singles, thin details made full and changed steps. Check unwanted_surface against any listed air_faces (default up), even under roofs. All inputs and xyz use after coordinates. keep_clear checks entire boxes for non-air independently of region. For different sizes or offsets, verify landmarks and set after_shift = after XYZ minus before XYZ. Choose an overlapping region. deep checks detached groups in the final build, including existing ones, tracing supports beyond the crop. Warnings are approximate. limit caps examples per finding."""
         a = files.load(before) if before is not None else None
         b = files.load(after)
         report = review(
@@ -284,6 +285,7 @@ def make_server(root, port=8765):
             before=a,
             after_shift=after_shift,
             unwanted_surface=unwanted_surface,
+            surface_faces=air_faces,
             deep=deep,
             anchors=anchors,
             limit=limit,

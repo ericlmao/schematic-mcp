@@ -19,13 +19,40 @@ def properties(state):
     return name, dict(pair.split("=") for pair in props[:-1].split(",") if pair)
 
 
-def air_above(blocks, is_air, area):
-    """Test real neighbors outside a crop. Treat the schematic ceiling as open."""
-    y, z, x = area
-    result = ~is_air[blocks[area]]
-    stop = min(y.stop, blocks.shape[0] - 1)
-    result[: stop - y.start] &= is_air[blocks[y.start + 1 : stop + 1, z, x]]
+# Array axis and displacement, in YZX order.
+FACES = {
+    "up": (0, 1),
+    "down": (0, -1),
+    "north": (1, -1),
+    "south": (1, 1),
+    "west": (2, -1),
+    "east": (2, 1),
+}
+
+
+def air_faces(blocks, is_air, area, faces):
+    """Non-air cells with at least one requested face exposed, looking beyond the crop."""
+    result = np.zeros(blocks[area].shape, bool)
+    for face in faces:
+        axis, step = FACES[face]
+        a = area[axis]
+        lo, hi = max(a.start, -step), min(a.stop, blocks.shape[axis] - step)
+        if face == "up" and hi < a.stop:
+            # Preserve air_above's open ceiling. Other unknown edges do not count.
+            result[-1] = True
+        if hi <= lo:
+            continue
+        src = list(area)
+        src[axis] = slice(lo + step, hi + step)
+        dest = [slice(None)] * 3
+        dest[axis] = slice(lo - a.start, hi - a.start)
+        result[tuple(dest)] |= is_air[blocks[tuple(src)]]
+    result &= ~is_air[blocks[area]]
     return result
+
+
+def air_above(blocks, is_air, area):
+    return air_faces(blocks, is_air, area, ("up",))
 
 
 # Approximate vertical profile in sixteenths for low details and simple slabs.

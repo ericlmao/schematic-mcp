@@ -3,7 +3,7 @@
 import numpy as np
 
 from . import support
-from .blocks import air, air_above, profile, properties, selection
+from .blocks import air, air_faces, profile, properties, selection
 from .components import detached
 
 
@@ -119,6 +119,7 @@ def review(
     before=None,
     after_shift=None,
     unwanted_surface=None,
+    surface_faces=None,
     limit=5,
     deep=False,
     anchors=None,
@@ -152,6 +153,8 @@ def review(
         keys.extend(["thin_to_full", "step_changes"])
     elif after_shift is not None:
         raise ValueError("after_shift requires before")
+    if surface_faces and not unwanted_surface:
+        raise ValueError("air_faces requires unwanted_surface")
     if unwanted_surface:
         unwanted = selection(after.palette, unwanted_surface)
         keys.append("unwanted_surface")
@@ -161,7 +164,7 @@ def review(
         new = after.blocks[part]
         check_support(findings, part, after, before, shift, limit, roles, previous)
         if unwanted_surface:
-            mask = unwanted[new] & air_above(after.blocks, is_air, part)
+            mask = unwanted[new] & air_faces(after.blocks, is_air, part, surface_faces or ["up"])
             record(findings["unwanted_surface"], mask, part, after, before, shift, limit)
         candidates = ~is_air[new]
         if before is not None:

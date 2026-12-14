@@ -13,7 +13,7 @@ Use this workflow for new builds, reskins, restorations and procedural edits. Th
 - Separate terrain, structure, trim, foliage and accents. A material may be unwanted on a path and essential to a nearby sign. Scope changes by region, state and purpose. Avoid global color bans.
 - Keep thin details thin. A carpet can become another carpet or a shallow layer. A solid tile belongs at floor level. Preserve stair facing, shape, half, slab type and connections when changing a material. Check that inherited properties exist for the target.
 - Use related materials in coherent patches. Place accents at corners, thresholds and repeated architectural features. Review probability-based scatter at player scale. A fixed seed makes scatter repeatable without making its placement meaningful.
-- Inspect both sky-exposed surfaces and ground under eaves, trees, bridges and awnings. `replace.air_above` reaches covered ground. Bound it vertically and horizontally to exclude indoor floors and caves. Check side faces and ground beneath plants separately.
+- Inspect both sky-exposed surfaces and ground under eaves, trees, bridges and awnings. `replace.air_above` reaches covered ground. Bound it vertically and horizontally to exclude indoor floors and caves. Use `air_faces` on both replacement and review for the actual exposed sides, including `down` under eaves, banks and the outer rim. Check ground beneath plants separately.
 
 ## Check what holds each detail up
 
