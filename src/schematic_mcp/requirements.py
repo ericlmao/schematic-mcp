@@ -51,7 +51,7 @@ class Pattern(Placement):
     )
 
 
-def coverage(s, rule, limit):
+def coverage(s, rule, limit, start=0):
     area = rule.region.slices(s.size)
     size = s.blocks[area].size
     minimum = (
@@ -66,7 +66,7 @@ def coverage(s, rule, limit):
     if missing or excess:
         for part in chunks(area):
             mask = wanted[s.blocks[part]]
-            record(finding, ~mask if missing else mask, part, s, None, (0, 0, 0), limit)
+            record(finding, ~mask if missing else mask, part, s, None, (0, 0, 0), limit, start)
             if len(finding["examples"]) >= limit:
                 break
     return {
@@ -106,7 +106,7 @@ def signature(state, mode):
     return profile(state) or state
 
 
-def pattern(s, rule, limit):
+def pattern(s, rule, limit, start=0):
     src = rule.source.slices(s.size)
     expected, dest = placed(s.blocks[src], rule, s.size)
     # Match the transformed state, including directional properties, without modifying the palette.
@@ -134,7 +134,7 @@ def pattern(s, rule, limit):
             wrong &= include
         else:
             checked += a.size
-        record(result, wrong, part, s, None, (0, 0, 0), limit)
+        record(result, wrong, part, s, None, (0, 0, 0), limit, start)
     for sample in result["examples"]:
         x, y, z = (n - base for n, base in zip(sample["xyz"], rule.destination))
         sample["expected"] = transformed[expected[y, z, x]]
@@ -164,7 +164,7 @@ class Sign(Model):
     ]
 
 
-def sign(s, rule, limit):
+def sign(s, rule, limit, start=0):
     x, y, z = rule.xyz
     if not all(0 <= a < n for a, n in zip(rule.xyz, s.size)):
         raise ValueError(f"Sign position {rule.xyz} outside the schematic")
@@ -176,7 +176,7 @@ def sign(s, rule, limit):
         "passed": passed,
         "side": rule.side,
         "examples": []
-        if passed
+        if passed or start
         else [
             {
                 "xyz": rule.xyz,
@@ -200,11 +200,11 @@ Requirements = Annotated[
 ]
 
 
-def check_requirements(s, requirements, limit=3):
+def check_requirements(s, requirements, limit=3, start=0):
     results = []
     for rule in requirements:
         check = {"coverage": coverage, "pattern": pattern, "path": check_path, "sign": sign}[
             rule.type
         ]
-        results.append({"name": rule.name, "type": rule.type, **check(s, rule, limit)})
+        results.append({"name": rule.name, "type": rule.type, **check(s, rule, limit, start)})
     return results

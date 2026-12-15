@@ -30,14 +30,16 @@ def translate(area, shift, size):
     return result
 
 
-def record(finding, mask, area, after, before, shift, limit):
+def record(finding, mask, area, after, before, shift, limit, start=0):
+    """Collect samples for this page while counting every hit across chunks."""
     count = int(np.count_nonzero(mask))
+    skip = max(0, start - finding["count"])
     finding["count"] += count
     remaining = limit - len(finding["examples"])
-    if count == 0 or remaining <= 0:
+    if count <= skip or remaining <= 0:
         return
     dy, dz, dx = shift
-    for flat in np.flatnonzero(mask)[:remaining]:
+    for flat in np.flatnonzero(mask)[skip : skip + remaining]:
         y, z, x = (a.start + int(i) for a, i in zip(area, np.unravel_index(flat, mask.shape)))
         item = {"xyz": [x, y, z], "after": after.palette[after.blocks[y, z, x]]}
         if before is not None:
@@ -86,7 +88,7 @@ def step_profile(state):
     return None
 
 
-def check_support(findings, part, after, before, shift, limit, roles, previous):
+def check_support(findings, part, after, before, shift, limit, roles, previous, start):
     """Compare the condition, not just the anchor. Removing its support is an edit too."""
     problems = support.issues(after, part, roles)
     if not problems:
@@ -107,7 +109,7 @@ def check_support(findings, part, after, before, shift, limit, roles, previous):
             seen[key] = mask
         entry = findings[key]
         first = len(entry["examples"])
-        record(entry, mask, part, after, before, shift, limit)
+        record(entry, mask, part, after, before, shift, limit, start)
         for row in entry["examples"][first:]:
             row["reason"] = reason
             offset = support.neighbor(row["after"], reason)
@@ -130,6 +132,7 @@ def review(
     unwanted_surface=None,
     surface_faces=None,
     limit=5,
+    start=0,
     deep=False,
     anchors=None,
 ):
@@ -176,10 +179,10 @@ def review(
     changed = 0
     for part in chunks(area):
         new = after.blocks[part]
-        check_support(findings, part, after, before, shift, limit, roles, previous)
+        check_support(findings, part, after, before, shift, limit, roles, previous, start)
         if unwanted_surface:
             mask = unwanted[new] & air_faces(after.blocks, is_air, part, surface_faces or ["up"])
-            record(findings["unwanted_surface"], mask, part, after, before, shift, limit)
+            record(findings["unwanted_surface"], mask, part, after, before, shift, limit, start)
         candidates = ~is_air[new]
         if before is not None:
             previous_part = translate(part, shift, before.blocks.shape)
@@ -188,7 +191,14 @@ def review(
             count = int(np.count_nonzero(diff))
             changed += count
             record(
-                findings["thin_to_full"], thin[old] & full[new], part, after, before, shift, limit
+                findings["thin_to_full"],
+                thin[old] & full[new],
+                part,
+                after,
+                before,
+                shift,
+                limit,
+                start,
             )
             steps = old_steps[old]
             record(
@@ -199,6 +209,7 @@ def review(
                 before,
                 shift,
                 limit,
+                start,
             )
         if candidates.any():
             isolated, lone = singles(after, part, candidates, is_air, full)
@@ -209,22 +220,22 @@ def review(
                 )
                 isolated &= ~was_isolated
                 lone &= ~was_lone
-            record(findings["isolated"], isolated, part, after, before, shift, limit)
-            record(findings["lone_cubes"], lone, part, after, before, shift, limit)
+            record(findings["isolated"], isolated, part, after, before, shift, limit, start)
+            record(findings["lone_cubes"], lone, part, after, before, shift, limit, start)
     if before is not None:
         findings["changed_blocks"] = changed
     if deep or anchors:
-        findings["detached_groups"] = detached(after, area, limit, anchors)
+        findings["detached_groups"] = detached(after, area, limit, anchors, start)
     return findings
 
 
-def check_clearances(after, keep_clear):
+def check_clearances(after, keep_clear, limit=1, start=0):
     """Every requested box must contain only air, including any pre-existing obstacles."""
     is_air = air(after.palette)
     results = []
     for region in keep_clear:
         finding = {"count": 0, "examples": []}
         for part in chunks(region.slices(after.size)):
-            record(finding, ~is_air[after.blocks[part]], part, after, None, (0, 0, 0), 1)
+            record(finding, ~is_air[after.blocks[part]], part, after, None, (0, 0, 0), limit, start)
         results.append({"region": region.model_dump(), **finding})
     return results

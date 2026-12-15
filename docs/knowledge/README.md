@@ -36,6 +36,8 @@ Use `review_build` with `deep: true`. A roof, sign assembly or decoration can be
 
 ## Record what must survive
 
+When a warning repeats across a building or street, use `review_build` with `limit: 20` and advance `start` by 20 to collect all locations before editing. Each category has its own count. Save a new version, then rescan from zero. A corrected sample alone says nothing about the remaining locations.
+
 Use named `coverage` checks for full rear walls, shop posts from footing to beam, the bottom of a portal and every shelf return. Exclude intentional windows and doors or explicitly allow their materials. Use `pattern` for matching wings, trim, side panels and bench arms. Choose a known-good sample. Two equally incomplete copies can match, so also check critical cells directly. Bound the size of a marker or platform with a material count and protect the space around it.
 
 ## Check a route end to end

@@ -93,6 +93,8 @@ Use [gate.json](examples/gate.json) with `create_schematic` for a small freestan
 
 Follow the [build review workflow](docs/knowledge/README.md) for material choices, protected areas and matching views. Calls to `apply_operations` and `create_schematic` return a `review` of the final changes with counts and example coordinates. Dry runs include `failed_checks`. By default, warnings are advisory.
 
+For a full inspection, start with `review_build` using `{"after":"spawn.schem","deep":true,"limit":20}`. If a finding has 43 hits, repeat the same call with `"start":20` and then `"start":40`. Each finding, clearance and requirement pages its own examples independently. Counts, bounds and pass/fail results always cover the complete check. Keep the inputs unchanged between pages. After a repair, restart at zero and also check the diff with `before`.
+
 - `thin_to_full` flags recognized thin details such as carpets, pressure plates, rails and shallow snow replaced by common full blocks.
 - `step_changes` flags changes in stair geometry or slab half, including removal or replacement by a full block. Compatible material swaps with the same shape pass.
 - `isolated` flags a non-air block with six air neighbors. `lone_cubes` flags a recognized full block with air on all four sides and above, with a non-air block below. Both skip unknown neighbors at file edges. With a baseline, both report new conditions, including blocks exposed by removing a neighbor. Intentional finials and lamps can appear here.

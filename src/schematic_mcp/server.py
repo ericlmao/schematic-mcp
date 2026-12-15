@@ -172,7 +172,7 @@ def make_server(root, port=8765):
             "Save to a new name. Validate and review_build both with and without the original, even after external generation. "
             "Use deep=true for floating groups, anchors for padded maps and air_faces for exposed sides and undersides. "
             "Use render_schematic(view=inspection) per structure. Inspect rear walls, interiors and matching side slices at walking height. "
-            "Explain remaining warnings. Only claim in-game verification after a playtest."
+            "Page through repeated findings with start and limit. Explain remaining warnings. Only claim in-game verification after a playtest."
         ),
     )
 
@@ -293,8 +293,9 @@ def make_server(root, port=8765):
         deep: bool = False,
         anchors: Anchors | None = None,
         requirements: Requirements | None = None,
+        start: Start = 0,
     ) -> dict:
-        """Check fixture supports, post joints, open trapdoors, planter trim, terrain ledges, waterline gaps, isolated blocks and lone cubes. With before, flag new local problems (including removed supports), new singles, thin details made full and changed steps. Check unwanted_surface against any listed air_faces (default up), even under roofs. All inputs and xyz use after coordinates. keep_clear checks entire boxes for non-air independently of region. For different sizes or offsets, verify landmarks and set after_shift = after XYZ minus before XYZ. Choose an overlapping region. deep checks detached groups in the final build, including existing ones, tracing supports beyond the crop. Named requirements check coverage, patterns, sign labels and full-width paths independently of region or before. limit caps examples per finding."""
+        """Check fixture supports, post joints, open trapdoors, planter trim, terrain ledges, waterline gaps, isolated blocks and lone cubes. With before, flag new local problems (including removed supports), new singles, thin details made full and changed steps. Check unwanted_surface against any listed air_faces (default up), even under roofs. All inputs and xyz use after coordinates. keep_clear checks entire boxes for non-air independently of region. For different sizes or offsets, verify landmarks and set after_shift = after XYZ minus before XYZ. Choose an overlapping region. deep checks detached groups in the final build, including existing ones, tracing supports beyond the crop. Named requirements check coverage, patterns, sign labels and full-width paths independently of region or before. start and limit page examples per finding, clearance and requirement without changing totals."""
         a = files.load(before) if before is not None else None
         b = files.load(after)
         report = review(
@@ -307,11 +308,12 @@ def make_server(root, port=8765):
             deep=deep,
             anchors=anchors,
             limit=limit,
+            start=start,
         )
         if keep_clear:
-            report["clearances"] = check_clearances(b, keep_clear)
+            report["clearances"] = check_clearances(b, keep_clear, limit, start)
         if requirements:
-            report["requirements"] = check_requirements(b, requirements, limit)
+            report["requirements"] = check_requirements(b, requirements, limit, start)
         if a is not None:
             report["file_changes"] = {
                 "offset_changed": a.offset != b.offset,

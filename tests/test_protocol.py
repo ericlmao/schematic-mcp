@@ -264,3 +264,52 @@ def test_post_guard_catches_a_removed_support(tmp_path):
             assert result.isError and not (tmp_path / "broken.schem").exists()
 
     asyncio.run(workflow())
+
+
+def test_review_pages_cover_every_match_across_chunks(tmp_path):
+    from schematic_mcp.schem import Schematic
+
+    s = Schematic.empty((256, 12, 256), 5023, (0, 0, 0))
+    # Four equally sized groups spanning three of the bounded review chunks.
+    for y, x in [(2, 6), (2, 9), (5, 7), (9, 8)]:
+        s.blocks[y, 3, x] = s.id_for("bookshelf")
+    (tmp_path / "stalls.schem").write_bytes(s.serialize())
+    box = {"low": [6, 2, 3], "high": [9, 9, 3]}
+    rules = [
+        {"type": "coverage", "name": "Clear", "region": box, "max_count": 0},
+        {"type": "pattern", "name": "Returns", "source": box, "destination": [6, 2, 5]},
+        {"type": "path", "name": "Bridge", "points": [[6, 3, 9], [9, 3, 9]]},
+        {"type": "sign", "name": "Sign", "xyz": [8, 9, 3], "text": "Open"},
+    ]
+    args = {
+        "after": "stalls.schem",
+        "requirements": rules,
+        "keep_clear": [box],
+        "deep": True,
+        "unwanted_surface": ["bookshelf"],
+    }
+    server = make_server(tmp_path)
+
+    async def run():
+        async def page(**opts):
+            data = await server.call_tool("review_build", args | opts)
+            r = json.loads(data[0].text)
+            return (
+                [
+                    r[name]
+                    for name in ("unsupported", "isolated", "detached_groups", "unwanted_surface")
+                ]
+                + r["clearances"]
+                + r["requirements"]
+            )
+
+        whole = await page()
+        pages = [await page(start=n, limit=2) for n in (0, 2, 4)]
+        for i, report in enumerate(whole):
+            assert len(report["examples"]) == (1 if i == len(whole) - 1 else 4)
+            assert report["examples"] == [row for part in pages for row in part[i]["examples"]]
+            for part in pages:
+                assert part[i] | {"examples": report["examples"]} == report
+        assert all(not r["passed"] for r in pages[-1][-len(rules) :])
+
+    asyncio.run(run())

@@ -129,7 +129,7 @@ def edge_height(shape, dx, dz):
     return None
 
 
-def check_path(s, rule, limit):
+def check_path(s, rule, limit, start=0):
     for p in rule.points:
         if not all(0 <= v < n for v, n in zip(p, s.size)):
             raise ValueError(f"Path point {p} is outside the schematic")
@@ -152,7 +152,7 @@ def check_path(s, rule, limit):
             return
         bad.add(point)
         reasons[reason] += 1
-        if len(examples) < limit:
+        if len(bad) > start and len(examples) < limit:
             example = {"reason": reason, "feet": list(point), "xyz": list(xyz)}
             if state is not None:
                 example["after"] = state

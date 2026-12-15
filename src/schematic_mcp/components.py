@@ -97,7 +97,7 @@ def roots(rows, lookup, depth, starts):
     return np.frombuffer(parent, np.int32)
 
 
-def detached(s, area, limit, anchors=None):
+def detached(s, area, limit, anchors=None, skip=0):
     """Report whole groups intersecting the region. All six file faces can hide an anchor."""
     width, height, depth = s.size
     rows = s.blocks.reshape(-1, width)
@@ -146,7 +146,7 @@ def detached(s, area, limit, anchors=None):
     report["count"] = len(selected)
     report["blocks"] = int(sizes[selected].sum())
     # Largest first so a loose roof is not hidden by a page of individual leaves.
-    for g in selected[np.argsort(-sizes[selected], kind="stable")[:limit]]:
+    for g in selected[np.argsort(-sizes[selected], kind="stable")[skip : skip + limit]]:
         mask = groups == g
         first = np.flatnonzero(mask & intersect)[0]
         a, b, c = max(int(x[first]), ax.start), int(y[first]), int(z[first])
