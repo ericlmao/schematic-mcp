@@ -10,6 +10,12 @@ Place a gzip-compressed Sponge v2 or v3 `.schem` in the configured directory. St
 
 The result appears in the same directory. To try without a build, pass [courtyard.json](examples/courtyard.json) as the arguments to `create_schematic`, then [winter.json](examples/winter.json) to `apply_operations`. The two demo files target Java 1.20.1. The diff should show 403 changed blocks. If these files already exist, inspect them directly or choose new names in both examples.
 
+For a new build or a large repair, try this review prompt.
+
+> Review the whole schematic with deep=true. Inspect each building from all four sides and at walking height. Follow every post to its footing. Check the waterline, both ends of each bridge and all repeated details. Define named requirements for the main routes, labels, rear walls and open floors. Dry-run the fixes, leave intentional features intact, and check the saved file again.
+
+Use [inspection.json](examples/inspection.json) for a runnable set of requirements or [gate.json](examples/gate.json) for a circular gate with inset glass and open side lanes. Local warnings are automatic on edits. Use `reject` for warnings that must block a save. The server always enforces explicit requirements and clearances before writing.
+
 To paste a result, copy it to your WorldEdit or FAWE schematics directory. For example, run `//schem load demo-winter` and `//paste` in a test area. A normal paste includes air and may clear existing blocks. Use `//paste -a` to skip air when you want to keep the surroundings, bearing in mind that skipped air cannot remove old blocks.
 
 ## Install on another machine
@@ -25,6 +31,8 @@ claude mcp add --scope user --transport stdio schematic -- "$server" --root "$HO
 ```
 
 Register once per client. Keep the installation in a stable location. Both commands install user-level entries. Each client launches its own server over stdio and both can read the same files. Check with `codex mcp get schematic` and `claude mcp get schematic`. Claude Code may report “Not checked” outside a trusted project. In a fresh session, ask the client to call `list_schematics`. On Windows, use the corresponding executable in `.venv\Scripts` and an absolute directory path.
+
+For an existing checkout, update it, run `uv sync --locked --no-dev` and reconnect the client to load the new tool schemas and instructions. Existing registrations can keep the same executable path.
 
 To remove the registrations, use `codex mcp remove schematic` and `claude mcp remove schematic --scope user`. T3 Code environment entries are managed separately.
 
