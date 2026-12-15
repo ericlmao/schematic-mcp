@@ -110,6 +110,15 @@ def check_support(findings, part, after, before, shift, limit, roles, previous):
         record(entry, mask, part, after, before, shift, limit)
         for row in entry["examples"][first:]:
             row["reason"] = reason
+            offset = support.neighbor(row["after"], reason)
+            if offset:
+                x, y, z = (n + d for n, d in zip(row["xyz"], offset))
+                row["neighbor_xyz"] = [x, y, z]
+                row["neighbor"] = after.palette[after.blocks[y, z, x]]
+                if before is not None:
+                    i, j, k = y - shift[0], z - shift[1], x - shift[2]
+                    if all(0 <= a < n for a, n in zip((i, j, k), before.blocks.shape)):
+                        row["before_neighbor"] = before.palette[before.blocks[i, j, k]]
 
 
 def review(
@@ -140,6 +149,11 @@ def review(
         translate(area, shift, before.blocks.shape)
         previous = roles if before.palette is after.palette else support.tables(before.palette)
         old_air = air(before.palette)
+        old_full = (
+            full
+            if before.palette is after.palette
+            else np.array([profile(state) == (0, 16) for state in before.palette])
+        )
         thin = np.array([is_thin(state) for state in before.palette])
         lookup = np.array([before.index.get(state, -1) for state in after.palette], np.int32)
         shapes = {None: 0}
@@ -168,11 +182,10 @@ def review(
             record(findings["unwanted_surface"], mask, part, after, before, shift, limit)
         candidates = ~is_air[new]
         if before is not None:
-            old = before.blocks[translate(part, shift, before.blocks.shape)]
+            previous_part = translate(part, shift, before.blocks.shape)
+            old = before.blocks[previous_part]
             diff = new != old if before.palette is after.palette else lookup[new] != old
             count = int(np.count_nonzero(diff))
-            if not count:
-                continue
             changed += count
             record(
                 findings["thin_to_full"], thin[old] & full[new], part, after, before, shift, limit
@@ -187,9 +200,15 @@ def review(
                 shift,
                 limit,
             )
-            candidates &= old_air[old]
         if candidates.any():
             isolated, lone = singles(after, part, candidates, is_air, full)
+            if before is not None and (isolated.any() or lone.any()):
+                # The support can vanish even if the isolated block was never edited.
+                was_isolated, was_lone = singles(
+                    before, previous_part, (isolated | lone) & ~old_air[old], old_air, old_full
+                )
+                isolated &= ~was_isolated
+                lone &= ~was_lone
             record(findings["isolated"], isolated, part, after, before, shift, limit)
             record(findings["lone_cubes"], lone, part, after, before, shift, limit)
     if before is not None:

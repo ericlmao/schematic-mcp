@@ -95,13 +95,12 @@ Follow the [build review workflow](docs/knowledge/README.md) for material choice
 
 - `thin_to_full` flags recognized thin details such as carpets, pressure plates, rails and shallow snow replaced by common full blocks.
 - `step_changes` flags changes in stair geometry or slab half, including removal or replacement by a full block. Compatible material swaps with the same shape pass.
-- `isolated` flags a non-air block with six air neighbors. `lone_cubes` flags a recognized full block with air on all four sides and above, with a non-air block below. Both skip unknown neighbors at file edges. With a baseline, both consider only placements into air. Intentional finials and lamps can appear here.
-
-- `unsupported` checks common fittings, including shelves, pots, wall signs, hanging lanterns, vertical chains, carpets and plants. For example, it distinguishes a bulb hanging below a top slab from one touching a bottom slab.
+- `isolated` flags a non-air block with six air neighbors. `lone_cubes` flags a recognized full block with air on all four sides and above, with a non-air block below. Both skip unknown neighbors at file edges. With a baseline, both report new conditions, including blocks exposed by removing a neighbor. Intentional finials and lamps can appear here.
+- `unsupported` checks common fittings, including shelves, pots, wall signs, hanging lanterns, vertical chains, carpets and plants. For example, a lantern cannot hang from the empty lower half of a top slab.
 - `post_gaps` checks post ends against slab halves, upright panels over a foundation, and single gaps between shaft sections. `unbacked_trim` looks behind open trapdoors in the cell opposite their facing direction. Freestanding panels sometimes serve a deliberate purpose.
 - `exposed_soil` finds bare sides on grass beds already trimmed with at least one upright panel. `terrain_spikes` identifies narrow exposed ledges and ridges. Inspect these along the waterline and at the transition from a building to a slope.
 
-These local warnings include a reason and the position of the affected block. An unchanged shelf can lose its support when only the block below is edited. With `before`, the review reports new conditions, including that case. Without `before`, it checks existing problems too. Neighbors outside the review crop are included. Unknown space beyond the file is not assumed to be empty.
+Support, trim and terrain warnings include a reason and the affected position. Joint and fixture examples also identify the neighboring block, including its old state when known. An unchanged shelf can lose its support when only the block below is edited. With `before`, the review reports new conditions, including that case. Without `before`, it checks existing problems too. Neighbors outside the review crop are included. Unknown space beyond the file is not assumed to be empty.
 
 Use `"reject": ["thin_to_full", "step_changes"]` to prevent saving on selected warnings. To require empty space, pass `"keep_clear": [{"low":[8,1,0],"high":[10,3,3]}]`. Each of up to 32 boxes must contain only air in the final build, including pre-existing contents. A dry run reports failures. A write fails before publishing. Omit these options for intentional changes.
 

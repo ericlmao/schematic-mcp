@@ -115,6 +115,17 @@ def roles(state):
     return 0, None
 
 
+def neighbor(state, reason):
+    """Identify the offending neighbor of a joint or fitting for the bounded report."""
+    if reason in ("base", "pot_on_step", "plant_on_paving", "partial_base"):
+        return 0, -1, 0
+    if reason in ("hanger", "cap_too_high", "missing_segment"):
+        return 0, 1, 0
+    if reason in ("wall_mount", "open_trapdoor"):
+        return BACK.get(properties(state)[1].get("facing", "north"))
+    return None
+
+
 def tables(palette):
     values, faces = zip(*(roles(s) for s in palette))
     flags = np.asarray(values, dtype=np.uint32)

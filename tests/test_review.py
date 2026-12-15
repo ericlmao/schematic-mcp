@@ -130,3 +130,16 @@ def test_chunk_boundaries():
     assert report["thin_to_full"]["count"] == 513 * 512
     assert report["unwanted_surface"]["count"] == 513 * 512 - 1
     assert report["changed_blocks"] == 513 * 512 + 1
+
+
+def test_cutting_the_last_neighbor_in_a_different_chunk():
+    a, b = build((513, 4, 512)), build((513, 4, 512))
+    for s in (a, b):
+        s.blocks[2, 2, 2] = s.id_for("sea_lantern")
+        s.blocks[2, 2, 4] = s.id_for("stone")
+    a.blocks[1, 2, 2] = a.id_for("oak_planks")
+    result = scan(b, a, Region(low=[1, 2, 1], high=[5, 2, 3]))
+    assert result["changed_blocks"] == 0
+    assert result["isolated"]["count"] == 1
+    assert result["isolated"]["examples"][0]["xyz"] == [2, 2, 2]
+    assert scan(a, b)["lone_cubes"]["count"] == 1

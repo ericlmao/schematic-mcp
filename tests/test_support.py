@@ -129,3 +129,19 @@ def build_post_scene():
     block(s, 2, 3, 1, "potted_red_tulip")
     assert not scan(s)["unsupported"]["count"]
     return s
+
+
+def test_support_coordinates_follow_the_baseline_shift():
+    a, b = [Schematic.empty((6, 4, 4), 3465, (0, 0, 0)) for _ in range(2)]
+    block(a, 1, 2, 1, "bookshelf")
+    block(a, 1, 1, 1, "birch_planks")
+    block(b, 2, 2, 1, "bookshelf")
+    result = review(
+        b, Region(low=[2, 2, 1], high=[2, 2, 1]).slices(b.size), before=a, after_shift=[1, 0, 0]
+    )
+    r = result["unsupported"]["examples"][0]
+    assert (r["neighbor_xyz"], r["neighbor"], r["before_neighbor"]) == (
+        [2, 1, 1],
+        "minecraft:air",
+        "minecraft:birch_planks",
+    )
