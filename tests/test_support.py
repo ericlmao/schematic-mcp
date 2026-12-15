@@ -24,6 +24,7 @@ def scan(s, **kw):
         ("potted_bamboo", "quartz_stairs[half=bottom]", -1),
         ("fern", "stone_bricks", -1),
         ("lantern", "water", -1),
+        ("lily_pad", "air", -1),
         ("white_carpet", "cave_air", -1),
     ],
 )
@@ -35,7 +36,8 @@ def test_fixture_contact(detail, base, dy):
     r = scan(s)
     assert not r["isolated"]["count"]
     assert r["unsupported"]["examples"][0]["xyz"] == [1, 2, 1]
-    block(s, 1, 2 + dy, 1, "grass_block" if detail == "fern" else "stone")
+    floor = {"fern": "grass_block", "lily_pad": "water"}.get(detail, "stone")
+    block(s, 1, 2 + dy, 1, floor)
     assert not scan(s)["unsupported"]["count"]
 
 
@@ -145,3 +147,52 @@ def test_support_coordinates_follow_the_baseline_shift():
         "minecraft:air",
         "minecraft:birch_planks",
     )
+
+
+@pytest.mark.parametrize("edge", ["moss_block", "green_terracotta", "green_wool", "grass_block"])
+def test_raised_pad_touching_the_bank_is_not_a_detached_group(edge):
+    a, b = [Schematic.empty((7, 4, 5), 3465, (0, 0, 0)) for _ in range(2)]
+    for s in (a, b):
+        s.blocks[0] = s.id_for("stone")
+        s.blocks[1] = s.id_for("water[level=0]")
+        s.blocks[1:3, 2, :3] = s.id_for("moss_block")
+        block(s, 3, 2, 2, edge)
+        block(s, 4, 2, 2, "lily_pad")
+        block(s, 6, 2, 1, "spruce_planks")
+        block(s, 1, 2, 4, "mod:green_terracotta")
+    block(a, 3, 1, 2, "stone")
+    assert not scan(a)["waterline_gaps"]["count"]
+    full = scan(b, deep=True)
+    assert full["detached_groups"]["count"] == 0
+    assert full["waterline_gaps"]["count"] == 1
+    crop = Region(low=[3, 2, 2], high=[3, 2, 2]).slices(b.size)
+    f = review(b, crop, before=a)["waterline_gaps"]["examples"][0]
+    assert f["xyz"] == [3, 2, 2] and f["before_neighbor"] == "minecraft:stone"
+    assert f["neighbor"] == "minecraft:water[level=0]"
+    assert not review(b, crop, before=b)["waterline_gaps"]["count"]
+
+
+@pytest.mark.parametrize("axis", ["x", "z"])
+def test_shore_strip_needs_water_on_both_sides_and_checks_beyond_a_crop(axis):
+    s = Schematic.empty((5, 4, 5), 3465, (0, 0, 0))
+    s.blocks[1] = s.id_for("water")
+    for i in range(1, 4):
+        x, z = (i, 2) if axis == "x" else (2, i)
+        s.blocks[1:3, z, x] = s.id_for("mossy_cobblestone" if i != 1 else "gravel")
+    assert scan(s)["terrain_spikes"]["count"] == 1
+    crop = Region(low=[2, 2, 2], high=[2, 2, 2]).slices(s.size)
+    assert review(s, crop)["terrain_spikes"]["examples"][0]["reason"] == "bank_strip"
+    block(s, 1, 1, 1, "stone")
+    assert not scan(s)["terrain_spikes"]["count"]
+
+
+def test_no_shore_wraparound_or_submerged_bank_warning():
+    s = Schematic.empty((4, 3, 4), 3465, (0, 0, 0))
+    s.blocks[0] = s.id_for("water")
+    s.blocks[1] = s.id_for("water")
+    s.blocks[:2, :, 0] = s.id_for("stone")
+    s.blocks[1, :, 1] = s.id_for("green_wool")
+    s.blocks[1, :, 3] = s.id_for("air")
+    r = scan(s)
+    assert not r["waterline_gaps"]["count"] and not r["terrain_spikes"]["count"]
+    assert not scan(Schematic.empty((1, 1, 1), 3465, (0, 0, 0)))["waterline_gaps"]["count"]

@@ -36,7 +36,28 @@ PLANTS = frozenset(
 SOIL = {"grass_block", "dirt", "coarse_dirt", "rooted_dirt", "podzol", "moss_block"}
 WATER = {"water", "kelp", "kelp_plant", "seagrass", "tall_seagrass", "bubble_column"}
 FIXTURES = {"bookshelf", "chiseled_bookshelf", "decorated_pot", "lectern"}
-FINDINGS = ("unsupported", "post_gaps", "unbacked_trim", "exposed_soil", "terrain_spikes")
+BANK_MATERIALS = SOIL | {
+    "gravel",
+    "cobblestone",
+    "mossy_cobblestone",
+    "mossy_stone_bricks",
+    "stone",
+    "andesite",
+    "sand",
+    "red_sand",
+    "clay",
+    "mud",
+    "tuff",
+    "mycelium",
+}
+FINDINGS = (
+    "unsupported",
+    "post_gaps",
+    "unbacked_trim",
+    "exposed_soil",
+    "terrain_spikes",
+    "waterline_gaps",
+)
 
 # Each palette entry can carry multiple roles. Zero means no known contact problem.
 (
@@ -57,7 +78,10 @@ FINDINGS = ("unsupported", "post_gaps", "unbacked_trim", "exposed_soil", "terrai
     BAD_SOIL,
     SHAFT,
     TURF,
-) = (1 << i for i in range(17))
+    BANK,
+    PAD,
+    LILY,
+) = (1 << i for i in range(20))
 
 
 def roles(state):
@@ -95,6 +119,8 @@ def roles(state):
         return POST | (SHAFT if n.endswith(("_log", "_pillar")) else 0), None
     if n.endswith(("_fence", "_wall")):
         return POST | SHAFT, None
+    if n == "lily_pad":
+        return PLANT | LILY, None
     if n in FIXTURES:
         return BASE, None
     if n.endswith("_stairs") and p.get("half", "bottom") == "bottom":
@@ -117,7 +143,7 @@ def roles(state):
 
 def neighbor(state, reason):
     """Identify the offending neighbor of a joint or fitting for the bounded report."""
-    if reason in ("base", "pot_on_step", "plant_on_paving", "partial_base"):
+    if reason in ("base", "pot_on_step", "plant_on_paving", "partial_base", "above_water"):
         return 0, -1, 0
     if reason in ("hanger", "cap_too_high", "missing_segment"):
         return 0, 1, 0
@@ -129,6 +155,14 @@ def neighbor(state, reason):
 def tables(palette):
     values, faces = zip(*(roles(s) for s in palette))
     flags = np.asarray(values, dtype=np.uint32)
+    for i, state in enumerate(palette):
+        bare = state.partition("[")[0]
+        if not bare.startswith("minecraft:"):
+            continue
+        if bare[10:] in BANK_MATERIALS:
+            flags[i] |= BANK
+        elif bare.endswith(("_wool", "_terracotta", "_concrete")) or bare == "minecraft:terracotta":
+            flags[i] |= PAD
     directions = np.array([list(BACK).index(f) if f in BACK else -1 for f in faces], np.int8)
     return flags, directions
 
@@ -137,13 +171,62 @@ def has(values, flags):
     return (values & flags) != 0
 
 
+def shoreline(s, area, flags):
+    """Inspect the visible edge of a pond, including pads touching the shore."""
+    y, z, x = area
+    start = max(y.start, 1)
+    if start >= y.stop or not has(flags, WET).any():
+        return {}
+    # One extra cell in each direction includes the diagonals of a bend.
+    # Outside the file, zeros mean unknown, never air or water.
+    width, _, depth = s.size
+    margin = (
+        (0, 0),
+        (int(z.start == 0), int(z.stop == depth)),
+        (int(x.start == 0), int(x.stop == width)),
+    )
+    rows = slice(max(0, z.start - 1), z.stop + 1)
+    cols = slice(max(0, x.start - 1), x.stop + 1)
+    wet = has(flags[s.blocks[start - 1 : y.stop - 1, rows, cols]], WET)
+    if not wet.any():
+        return {}
+    wet = np.pad(wet, margin)
+    surface = np.pad(flags[s.blocks[start : y.stop, rows, cols]], margin)
+    open_water = wet & has(surface, EMPTY | PLANT)
+    if not open_water.any():
+        return {}
+    result = {}
+
+    def note(key, reason, mask):
+        dy, dz, dx = np.nonzero(mask[:, 1:-1, 1:-1])
+        if dy.size:
+            result[key, reason] = (dy + (start - y.start), dz, dx)
+
+    # The rim of raised flower sculptures can be just above the water even
+    # when the stem touches a bank. Timber decks and native lily pads are fine.
+    edge = np.zeros_like(wet)
+    bank = has(surface, BANK)
+    strip = np.zeros_like(wet)
+    for across, along in ((1, 2), (2, 1)):
+        left, right = np.roll(open_water, -1, across), np.roll(open_water, 1, across)
+        edge |= left | right
+        narrow = bank & left & right
+        # Three consecutive cells, with open water down both sides. Report
+        # the middle so a single boulder or a bank corner stays unmarked.
+        strip |= narrow & np.roll(narrow, -1, along) & np.roll(narrow, 1, along)
+    note("waterline_gaps", "above_water", wet & edge & has(surface, PAD | BANK))
+    note("terrain_spikes", "bank_strip", strip & ~wet)
+    return result
+
+
 def issues(s, area, lookup):
     """Only gather neighbors of relevant cells, reading across chunk and crop boundaries."""
     flags, faces = lookup
     ids = s.blocks[area]
-    coords = np.nonzero(has(flags[ids], POST | BASE | HANG | PANEL | WALL | EARTH))
+    found = shoreline(s, area, flags)
+    coords = np.nonzero(has(flags[ids], POST | BASE | HANG | PANEL | WALL | EARTH | LILY))
     if not coords[0].size:
-        return {}
+        return found
     y, z, x = (p + a.start for p, a in zip(coords, area))
     ids = ids[coords]
     role, facing = flags[ids], faces[ids]
@@ -157,8 +240,6 @@ def issues(s, area, lookup):
         out[valid] = flags[s.blocks[j[valid], k[valid], i[valid]]]
         return out
 
-    found = {}
-
     def note(key, mask, reason):
         if mask.any():
             found[key, reason] = tuple(c[mask] for c in coords)
@@ -166,6 +247,7 @@ def issues(s, area, lookup):
     below, above = at(dy=-1), at(dy=1)
     void = EMPTY | WET | PLANT
     note("unsupported", has(role, BASE) & has(below, EMPTY | WET | LOW | PANEL), "base")
+    note("unsupported", has(role, LILY) & has(below, EMPTY | LOW | PANEL), "base")
     note("unsupported", has(role, POT) & has(below, STEP), "pot_on_step")
     note("unsupported", has(role, PLANT) & has(below, BAD_SOIL), "plant_on_paving")
     note("unsupported", has(role, HANG) & has(above, void | HIGH | PANEL), "hanger")

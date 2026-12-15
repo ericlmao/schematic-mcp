@@ -30,6 +30,8 @@ Use this workflow for new builds, reskins, restorations and procedural edits. Th
 
 ## Trace supports through the entire model
 
+Inspect ponds at water level. A connected bed can still hover above the water surface. Check `waterline_gaps` for exposed edges and `terrain_spikes` for thin strips beside bridges. Compare the waterline before and after at the same height. A grounded bank, a deck on piers and an intentionally floating object need different treatment.
+
 Use `review_build` with `deep: true`. A roof, sign assembly or decoration can be suspended as a group without any isolated block. For maps exported with air underneath, give `anchors` inside known solid foundations. A narrow crop still follows the connections in the whole schematic, so a bridge can reach a pier outside the view. Check each reported bounding box from the side. Keep deliberate balloons and distinguish a boat hull touching water from a decoration sitting a block too high.
 
 ## Record what must survive
